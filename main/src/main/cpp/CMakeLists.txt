@@ -33,6 +33,11 @@ include(tools.cmake)
 include(lzo.cmake)
 include(lz4.cmake)
 include(openssl/openssl.cmake)
+# The optimized SM2 implementation requires the arm64 assembly backend.
+# Other ABIs use the generic implementation selected by ec_curve.c.
+if (NOT ANDROID_ABI STREQUAL "arm64-v8a")
+    set_source_files_properties(openssl/crypto/ec/ecp_sm2p256.c PROPERTIES HEADER_FILE_ONLY TRUE)
+endif()
 add_subdirectory(fmt)
 
 if(NOT ${OPENVPN3OSSL} OR ${OPENVPN2MBED})

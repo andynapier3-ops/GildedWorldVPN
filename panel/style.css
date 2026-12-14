@@ -1,1 +1,23 @@
 *{box-sizing:border-box}body{margin:0;background:#0b0b0d;color:#eee;font:16px system-ui,sans-serif}h1,h2,h3{color:#d9b76b}main{padding:24px;max-width:1200px;margin:auto}form,section{background:#151518;border:1px solid #403522;border-radius:12px;padding:20px;margin:16px 0}label{display:block;margin:12px 0}input,select,textarea,button{font:inherit;padding:12px;border:1px solid #68542e;border-radius:8px;background:#202024;color:#fff;max-width:100%}input,textarea,select{width:100%}button{background:#d9b76b;color:#16110a;font-weight:700;cursor:pointer}button:focus,input:focus,select:focus{outline:3px solid #fff}a{color:#d9b76b}table{width:100%;border-collapse:collapse}td,th{padding:12px;text-align:left;border-bottom:1px solid #403522}.scroll{overflow:auto}.login main{max-width:460px;margin:8vh auto}nav{display:flex;gap:18px;flex-wrap:wrap}td form{padding:0;margin:0;border:0;background:none} @media(max-width:600px){main{padding:12px}td,th{padding:8px}}
+body{background:radial-gradient(ellipse at top left,#2d2416,transparent 36rem),#090a0c;color-scheme:dark}
+h1{letter-spacing:.1em;font:500 clamp(19px,4vw,34px) Georgia;display:flex;align-items:center;gap:18px}
+h1:before{content:"";width:60px;height:60px;background:url(globe.svg) center/contain no-repeat;flex:none}
+nav,form{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+nav a,summary{cursor:pointer;color:#efca80;text-decoration:none;padding:10px 0}
+form label{flex:1 1 165px;font-size:.85rem;color:#d9cbae}
+input,select{margin-top:7px;min-height:46px}
+button{background:linear-gradient(120deg,#ffe4a2,#c59643);font-size:.9rem}
+button:hover,button:focus{filter:brightness(1.2)}
+td form{margin:0;padding:0;border:none;background:none}
+td button{background:#252219;color:#f4cd88}
+h2{margin-top:44px;font:26px Georgia}
+.login form{display:block}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:22px}
+.metrics section{margin:0;color:#d3c5ac;font-size:14px;background:linear-gradient(144deg,#211e18,#101013)}
+.metrics strong{display:block;font:36px Georgia;color:#f6cf88;margin-top:12px}
+nav{border-bottom:1px solid #574328;padding:10px 0;gap:24px}
+nav form{margin:0 0 0 auto;padding:0;background:none;border:none}
+th{font-weight:500;color:#c3ae88;font-size:14px}
+tr:hover{background:#191815}
+[role=alert]{border-left:3px solid #edb25c;padding:12px;background:#33261b}
+@media(max-width:560px){main{padding:14px}.metrics{grid-template-columns:1fr 1fr}nav{gap:12px}}

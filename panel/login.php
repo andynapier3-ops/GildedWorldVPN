@@ -11,7 +11,7 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
  $db->exec('COMMIT');
  $a=$count<10?q('SELECT * FROM admins WHERE username=?',[(string)($_POST['username']??'')])->fetch():false;
  if($a && password_verify((string)($_POST['password']??''),$a['password_hash'])){
- session_regenerate_id(true); $_SESSION['admin']=$a['id']; $_SESSION['csrf']=bin2hex(random_bytes(32)); header('Location: index.php');exit;
+ session_regenerate_id(true); $_SESSION['admin']=$a['id']; $_SESSION['version']=hash('sha256',$a['password_hash']); $_SESSION['csrf']=bin2hex(random_bytes(32)); header('Location: index.php');exit;
  }
  $error='Login unsuccessful. Try again later.';
 }

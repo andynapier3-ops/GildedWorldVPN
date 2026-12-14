@@ -9,6 +9,8 @@ import java.nio.charset.StandardCharsets;
 
 public final class PanelClient {
     private final String base;
+    public PanelClient(String url) throws Exception { base = PanelConfig.validate(url); }
+    public static final class Denied extends IOException { public Denied() { super("Access expired or denied. Sign in again."); } }
     public PanelClient(Context context) throws Exception { base = PanelConfig.load(context); }
 
     // Invoke on a worker thread, never the Android UI thread.
@@ -28,6 +30,9 @@ public final class PanelClient {
             conn.setFixedLengthStreamingMode(bytes.length);
             try (OutputStream out = conn.getOutputStream()) { out.write(bytes); }
             int status = conn.getResponseCode();
+            if (status == 401) throw new Denied();
+            if (status == 409) throw new IOException("Device limit reached");
+            if (status == 429) throw new IOException("Too many attempts. Try again later.");
             if (status < 200 || status >= 300) throw new IOException("Panel request failed: HTTP " + status);
             try (InputStream in = conn.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
                 byte[] buffer = new byte[8192];

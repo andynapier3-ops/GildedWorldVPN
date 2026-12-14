@@ -37,7 +37,8 @@ android {
         targetSdk = 37
         //targetSdkPreview = "UpsideDownCake"
         versionCode = 225
-        versionName = "0.7.69"
+        applicationId = "com.gildedworld.vpn"
+        versionName = "1.0"
         externalNativeBuild {
             cmake {
                 //arguments+= "-DCMAKE_VERBOSE_MAKEFILE=1"
@@ -129,7 +130,6 @@ android {
 
         create("ovpn2") {
             dimension = "ovpnimpl"
-            versionNameSuffix = "-o2"
             buildConfigField("boolean", "openvpn3", "false")
         }
     }

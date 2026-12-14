@@ -20,7 +20,7 @@
     <application android:banner="@mipmap/banner_tv">
         <activity
                 android:exported="true"
-                android:name=".activities.MainActivity"
+                android:name=".gilded.Home" android:theme="@android:style/Theme.Material.NoActionBar"
                 tools:ignore="ExportedActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -29,6 +29,8 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity>
+        <activity android:exported="true" android:name=".activities.MainActivity">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
             </intent-filter>

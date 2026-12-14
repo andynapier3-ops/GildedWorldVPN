@@ -19,5 +19,5 @@ $db->exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000');
 function q(string $sql,array $args=[]): PDOStatement { global $db; $s=$db->prepare($sql); $s->execute($args); return $s; }
 function h(mixed $value): string { return htmlspecialchars((string)$value,ENT_QUOTES|ENT_SUBSTITUTE,'UTF-8'); }
 function csrf(): void { if (!hash_equals($_SESSION['csrf'],(string)($_POST['csrf']??''))) { http_response_code(403); exit('Invalid request'); } }
-function require_admin(): void { if (empty($_SESSION['admin'])) { header('Location: login.php'); exit; } }
+function require_admin(): void { if (empty($_SESSION['admin']) || !hash_equals($_SESSION['version']??'',hash('sha256',(string)q('SELECT password_hash FROM admins WHERE id=?',[$_SESSION['admin']])->fetchColumn()))) { header('Location: login.php'); exit; } }
 function csrf_field(): string { return '<input type="hidden" name="csrf" value="'.h($_SESSION['csrf']).'">'; }

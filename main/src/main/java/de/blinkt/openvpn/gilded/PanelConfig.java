@@ -20,11 +20,14 @@ public final class PanelConfig {
                 out.write(buffer, 0, n);
             }
             String value = new JSONObject(new String(out.toByteArray(), StandardCharsets.UTF_8)).getString("panel_url").trim();
-            URI uri = new URI(value);
-            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null ||
-                uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null)
-                throw new IllegalArgumentException("A valid HTTPS panel URL is required");
-            return value.replaceAll("/+$", "");
+            return validate(context.getSharedPreferences("gw",0).getString("url",value));
         }
+    }
+    public static String validate(String value) throws Exception {
+        URI uri = new URI(value);
+        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null ||
+            uri.getUserInfo() != null || uri.getQuery() != null || uri.getFragment() != null)
+            throw new IllegalArgumentException("A valid HTTPS panel URL is required");
+        return value.replaceAll("/+$", "");
     }
 }

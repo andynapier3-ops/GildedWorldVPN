@@ -19,11 +19,11 @@
 
     <application
         android:name=".core.ICSOpenVPNApplication"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:appCategory="productivity"
-        android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round"
-        android:label="@string/app"
+        android:icon="@drawable/gw_globe"
+        android:roundIcon="@drawable/gw_globe"
+        android:label="Gilded World VPN"
         android:supportsRtl="true"
         android:theme="@style/blinkt"
         tools:ignore="UnusedAttribute">

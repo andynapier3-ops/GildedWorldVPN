@@ -25,8 +25,9 @@ public class VPNLaunchHelper {
     private static String writeMiniVPN(Context context) {
         String nativeAPI = NativeUtils.getNativeAPI();
         /* Q does not allow executing binaries written in temp directory anymore */
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
-            return new File(context.getApplicationInfo().nativeLibraryDir, "libovpnexec.so").getPath();
+        File executable = new File(context.getApplicationInfo().nativeLibraryDir, "libovpnexec.so");
+        if (executable.canExecute() || Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+            return executable.getPath();
 
         String[] abis = Build.SUPPORTED_ABIS;
 

@@ -3,6 +3,7 @@ declare(strict_types=1);
 header('Content-Type: application/json');
 header('Cache-Control: no-store');
 function respond(int $status,array $data): never { http_response_code($status); echo json_encode($data,JSON_UNESCAPED_SLASHES); exit; }
+require_once __DIR__.'/vault.php';
 try {
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') respond(405,['error'=>'POST required']);
 if (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS']==='off') respond(403,['error'=>'HTTPS required']);
@@ -24,7 +25,7 @@ if ($action==='login') {
  if ((int)query('SELECT COUNT(*) FROM attempts WHERE ip=?',[$ip])->fetchColumn()>=20) { $db->exec('COMMIT'); respond(429,['error'=>'Try again later']); }
  query('INSERT INTO attempts(ip,stamp) VALUES(?,?)',[$ip,$now]);
  $u=query('SELECT * FROM users WHERE username=?',[$name])->fetch(PDO::FETCH_ASSOC);
- if (!$u || !password_verify($pass,$u['password_hash']) || !$u['enabled'] || ($u['expires_at'] && $u['expires_at']<=$now)) { $db->exec('COMMIT'); respond(401,['error'=>'Access denied']); }
+ if (!$u || !password_verify($pass,$u['password_hash']) || !$u['enabled'] || ($u['expires_at']!==null && $u['expires_at']<=$now)) { $db->exec('COMMIT'); respond(401,['error'=>'Access denied']); }
  query('DELETE FROM sessions WHERE expires_at<=?',[$now]);
  query('DELETE FROM sessions WHERE user_id=? AND device_id=?',[$u['id'],$device]);
  if ((int)query('SELECT COUNT(*) FROM sessions WHERE user_id=?',[$u['id']])->fetchColumn()>=(int)$u['max_devices']) { $db->exec('ROLLBACK'); respond(409,['error'=>'Device limit reached']); }
@@ -36,14 +37,18 @@ $auth=$_SERVER['HTTP_AUTHORIZATION']??'';
 if (!preg_match('/^Bearer ([a-f0-9]{64})$/D',$auth,$m)) respond(401,['error'=>'Authentication required']);
 $hash=hash('sha256',$m[1]);
 $s=query('SELECT s.*,u.enabled,u.expires_at AS user_expiry FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?',[$hash])->fetch(PDO::FETCH_ASSOC);
-if (!$s || !$s['enabled'] || $s['expires_at']<=$now || ($s['user_expiry'] && $s['user_expiry']<=$now)) respond(401,['error'=>'Session expired']);
+if (!$s || !$s['enabled'] || $s['expires_at']<=$now || ($s['user_expiry']!==null && $s['user_expiry']<=$now)) respond(401,['error'=>'Session expired']);
 switch($action) {
 case 'heartbeat': respond(200,['active'=>true,'expires_at'=>$s['user_expiry']]);
 case 'logout': query('DELETE FROM sessions WHERE token_hash=?',[$hash]); respond(200,['ok'=>true]);
-case 'servers': respond(200,['servers'=>query('SELECT id,name,country,provider FROM servers WHERE enabled=1 ORDER BY country,name')->fetchAll(PDO::FETCH_ASSOC)]);
+case 'servers': respond(200,['servers'=>query('SELECT s.id,s.name,s.country,s.provider FROM servers s LEFT JOIN providers p ON p.id=s.provider_id WHERE s.enabled=1 AND (s.provider_id IS NULL OR p.enabled=1) ORDER BY s.country,s.name')->fetchAll(PDO::FETCH_ASSOC)]);
 case 'profile':
- $p=query('SELECT id,config FROM servers WHERE id=? AND enabled=1',[(string)($body['server_id']??'')])->fetch(PDO::FETCH_ASSOC);
+ $p=query('SELECT s.id,s.config,p.credentials_encrypted FROM servers s LEFT JOIN providers p ON p.id=s.provider_id WHERE s.id=? AND s.enabled=1 AND (s.provider_id IS NULL OR p.enabled=1)',[(string)($body['server_id']??'')])->fetch(PDO::FETCH_ASSOC);
  if (!$p) respond(404,['error'=>'Server unavailable']);
+ if (str_starts_with($p['config'],'sealed:')) $p['config']=unseal(substr($p['config'],7));
+ $credentials=$p['credentials_encrypted'];
+ unset($p['credentials_encrypted']);
+ if ($credentials) $p['credentials']=json_decode(unseal($credentials),true,8,JSON_THROW_ON_ERROR);
  respond(200,$p);
 default: respond(404,['error'=>'Unknown action']);
 }

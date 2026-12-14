@@ -115,6 +115,8 @@ public class ProfileManager {
         if (encryptionBroken)
             preferEncryption = false;
 
+        if (profile.panelToken != null && (!preferEncryption || !ProfileEncryption.encryptionEnabled()))
+            throw new IllegalStateException("Managed profiles require encrypted storage");
         profile.mVersion += 1;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             profile.addChangeLogEntry("Saving from version " + profile.mVersion +

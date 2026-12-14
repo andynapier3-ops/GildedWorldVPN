@@ -103,6 +103,7 @@ public class VpnProfile implements Serializable, Cloneable {
     public transient boolean profileDeleted = false;
     public int mAuthenticationType = TYPE_KEYSTORE;
     public String mName;
+    public String panelToken, panelEndpoint;
     public String mAlias;
     public String mClientCertFilename;
     public String mTLSAuthDirection = "";

@@ -114,6 +114,7 @@ public class OpenVPNService extends VpnService implements StateListener, Callbac
     private String lastChannel;
     private Thread mProcessThread = null;
     private VpnProfile mProfile;
+    private final de.blinkt.openvpn.gilded.Lease lease = new de.blinkt.openvpn.gilded.Lease();
 
     private DeviceStateReceiver mDeviceStateReceiver;
     private boolean mDisplayBytecount = false;
@@ -464,7 +465,7 @@ public class OpenVPNService extends VpnService implements StateListener, Callbac
 
 
         Intent intent = new Intent();
-        intent.setComponent(new ComponentName(this, getPackageName() + ".activities.MainActivity"));
+        intent.setComponent(new ComponentName(this, "de.blinkt.openvpn.gilded.Home"));
 
         intent.putExtra("PAGE", "graph");
         intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
@@ -589,7 +590,7 @@ public class OpenVPNService extends VpnService implements StateListener, Callbac
                 startReason = "(unknown)";
             // Try for 10s to get current version of the profile
             vpnProfile = ProfileManager.get(this, profileUUID, profileVersion, 100);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
+            if (vpnProfile != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
                 updateShortCutUsage(vpnProfile);
             }
 
@@ -673,7 +674,21 @@ public class OpenVPNService extends VpnService implements StateListener, Callbac
             return;
         }
 
+        // This runs on the service command thread, including sticky restarts.
+        if (vp.panelToken != null) {
+            try {
+                new de.blinkt.openvpn.gilded.PanelClient(vp.panelEndpoint).heartbeat(vp.panelToken);
+            } catch (Exception unavailable) {
+                VpnStatus.updateStateString("PANEL_DENIED", "", R.string.panel_unavailable,
+                        ConnectionStatus.LEVEL_NOTCONNECTED);
+                stopSelf(startId);
+                return;
+            }
+        }
         mProfile = vp;
+        lease.watch(vp, () -> mCommandHandler.post(() -> {
+            if (mProfile == vp && getManagement() != null) getManagement().stopVPN(false);
+        }));
         ProfileManager.setConnectedVpnProfile(this, vp);
         VpnStatus.setConnectedVPNProfile(vp.getUUIDString());
         keepVPNAlive.scheduleKeepVPNAliveJobService(this, vp);
@@ -812,6 +827,7 @@ public class OpenVPNService extends VpnService implements StateListener, Callbac
 
     @Override
     public void onDestroy() {
+        lease.close();
         synchronized (mProcessLock) {
             if (mProcessThread != null) {
                 mManagement.stopVPN(true);
@@ -1478,7 +1494,7 @@ public class OpenVPNService extends VpnService implements StateListener, Callbac
                 nbuilder.setContentText(challenge);
 
                 intent = new Intent();
-                intent.setComponent(new ComponentName(this, getPackageName() + ".activities.CredentialsPopup"));
+                intent.setComponent(new ComponentName(this, "de.blinkt.openvpn.activities.CredentialsPopup"));
 
                 intent.putExtra(EXTRA_CHALLENGE_TXT, challenge);
 
