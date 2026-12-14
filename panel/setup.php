@@ -5,7 +5,7 @@ header('Cache-Control: no-store');
 header('X-Frame-Options: DENY');
 require_once __DIR__.'/storage.php';
 $path=databasePath();
-if (file_exists($path)) { http_response_code(404); exit('Already installed'); }
+if ($path && file_exists($path)) { http_response_code(404); exit('Already installed'); }
 session_start(['cookie_secure'=>true,'cookie_httponly'=>true,'cookie_samesite'=>'Strict','use_strict_mode'=>true]);
 $_SESSION['setup_csrf'] ??= bin2hex(random_bytes(32));
 $error='';
@@ -21,13 +21,14 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
     } else {
         umask(0077);
         try {
+            if (!$path) $path=createLocalStorage();
             $dir=dirname($path);
-            if (!is_dir($dir) && !@mkdir($dir,0700,true) && !is_dir($dir))
-                throw new RuntimeException();
+            if (!is_dir($dir) && !@mkdir($dir,0700,true) && !is_dir($dir) && !getenv("GILDED_DB"))
+                $path=createLocalStorage();
             $lock=fopen($path.'.lock','c');
             if (!$lock || !flock($lock,LOCK_EX)) throw new RuntimeException();
             clearstatcache();
-            if (file_exists($path)) { http_response_code(404); exit('Already installed'); }
+            if ($path && file_exists($path)) { http_response_code(404); exit('Already installed'); }
             if (!getenv('GILDED_KEY') && !file_exists($path.'.key')) {
                 $encoded=base64_encode(sodium_crypto_secretbox_keygen());
                 if (file_put_contents($path.'.key',$encoded)!==strlen($encoded)) throw new RuntimeException();
@@ -43,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD']==='POST') {
             session_destroy();
             header('Location: login.php');
         } catch (Throwable $e) {
-            $error='Check that PHP 8.2 has PDO SQLite, Sodium and write access outside public_html.';
+            $error='Check that PHP 8.2 has PDO SQLite, Sodium and write access to the panel folder.';
         } finally {
             if (isset($tmp) && is_file($tmp)) unlink($tmp);
             if (!empty($lock)) fclose($lock);

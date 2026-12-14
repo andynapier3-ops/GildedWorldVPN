@@ -5,8 +5,13 @@ tmp=$(mktemp -d)
 unset GILDED_DB GILDED_KEY GILDED_SETUP_SECRET
 mkdir "$tmp/public_html"
 cp -r panel "$tmp/public_html/panel"
-echo '<?php $_SERVER["HTTPS"]="on";' >"$tmp/local.php"
-php -d session.save_path="$tmp" -d auto_prepend_file="$tmp/local.php" -S 127.0.0.1:18765 -t "$tmp/public_html/panel" >"$tmp/log" 2>&1 &
+mkdir "$tmp/sessions"
+echo '<?php $_SERVER["HTTPS"]="on";' >"$tmp/sessions/local.php"
+options=()
+if [[ ${RESTRICTED:-0} == 1 ]]; then
+    options=(-d "open_basedir=$tmp/public_html/panel:$tmp/sessions" -d "upload_tmp_dir=$tmp/sessions")
+fi
+php "${options[@]}" -d session.save_path="$tmp/sessions" -d auto_prepend_file="$tmp/sessions/local.php" -S 127.0.0.1:18765 -t "$tmp/public_html/panel" >"$tmp/log" 2>&1 &
 pid=$!
 trap 'kill "$pid" || true' EXIT
 sleep 1
@@ -21,7 +26,13 @@ request setup.php 403 -d username=admin
 request setup.php 200
 ! grep -q 'name="secret"' "$tmp/out"
 request setup.php 302 -d "username=admin&password=testPassword12&csrf=$(csrf)"
-GILDED_DB=$(find "$tmp/.gilded-world" -name panel.sqlite)
+GILDED_DB=$(find "$tmp" -name panel.sqlite)
+if [[ ${RESTRICTED:-0} == 1 ]]; then
+    grep -q 'Require all denied' "$tmp/public_html/panel/gw-data/.htaccess"
+    request gw-data/ 403
+else
+    test -d "$tmp/.gilded-world"
+fi
 test -s "$GILDED_DB.key"
 request setup.php 404
 request login.php 200

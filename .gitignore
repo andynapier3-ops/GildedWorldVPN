@@ -31,3 +31,5 @@ idir
 
 test.local.conf
 .kotlin
+
+/panel/gw-data/

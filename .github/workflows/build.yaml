@@ -40,6 +40,7 @@ jobs:
           php-version: '8.2'
           extensions: pdo_sqlite, sodium, zip
       - run: bash tests/panel.sh
+      - run: RESTRICTED=1 bash tests/panel.sh
       - run: zip -r panel.zip panel
       - uses: actions/upload-artifact@v4
         with:
