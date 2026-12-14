@@ -26,6 +26,9 @@ jobs:
           src=branding
           res=main/src/main/res
           mkdir -p "$res/drawable-nodpi"
+          if [ -f "$src/background.jpg" ]; then
+            cp "$src/background.jpg" "$res/drawable-nodpi/gilded_background.jpg"
+          fi
           if [ -f "$src/ic_launcher.png" ]; then
             cp "$src/ic_launcher.png" "$res/drawable-nodpi/gilded_launcher.png"
             sed -i 's|@drawable/gw_globe|@drawable/gilded_launcher|g' main/src/main/AndroidManifest.xml
