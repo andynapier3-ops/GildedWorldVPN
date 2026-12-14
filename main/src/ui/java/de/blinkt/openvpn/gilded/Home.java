@@ -43,6 +43,8 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
     private final android.os.Handler clock=new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable tick=new Runnable(){public void run(){if(duration!=null){long t=connectedSince==0?0:(android.os.SystemClock.elapsedRealtime()-connectedSince)/1000;duration.setText(String.format(Locale.US,"%02d:%02d:%02d",t/3600,(t/60)%60,t%60));}clock.postDelayed(this,1000);}};
 
+    private boolean compactDashboard() { return token != null && getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE; }
+
     private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
 
     @Override public void onCreate(Bundle saved) {
@@ -80,7 +82,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setPadding(dp(14),dp(8),dp(14),dp(8));
+        box.setPadding(dp(14),dp(compactDashboard()?2:8),dp(14),dp(compactDashboard()?2:8));
         return box;
     }
 
@@ -121,10 +123,6 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
             brand.setImageDrawable(getApplicationInfo().loadIcon(getPackageManager()));
             brand.setScaleType(ImageView.ScaleType.FIT_CENTER);
             left.addView(brand,dp(wide?100:112),dp(wide?100:112));
-        }else{
-            int brandId=getResources().getIdentifier("inner_logo","drawable",getPackageName());
-            if(brandId!=0){ImageView brand=new ImageView(this);brand.setImageResource(brandId);brand.setScaleType(ImageView.ScaleType.FIT_CENTER);left.addView(brand,dp(160),dp(40));}
-            else text(left,"GILDED WORLD VPN",16);
         }
         GradientDrawable glass=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xb8221d16,0xc408080a});
         glass.setCornerRadius(dp(18));glass.setStroke(dp(1),0xff806032);
@@ -159,7 +157,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         t.setTextSize(size);
         t.setTextColor(GOLD);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(0,dp(5),0,dp(5));
+        t.setPadding(0,dp(compactDashboard()?1:5),0,dp(compactDashboard()?1:5));
         box.addView(t,-1,-2);
         return t;
     }
@@ -264,6 +262,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
 
     private void dashboard() {
         frame();
+        boolean compact=compactDashboard();
         power = new Button(this);
         power.setAllCaps(false);
         power.setText(VpnStatus.isVPNActive()?"STOP":"CONNECT");
@@ -275,8 +274,8 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         ring.setShape(GradientDrawable.OVAL);
         ring.setStroke(dp(4),0xffe8b94e);
         power.setBackground(ring);
-        LinearLayout.LayoutParams circle = new LinearLayout.LayoutParams(dp(88),dp(88));
-        circle.setMargins(0,dp(6),0,dp(6));
+        LinearLayout.LayoutParams circle = new LinearLayout.LayoutParams(dp(compact?72:88),dp(compact?72:88));
+        circle.setMargins(0,dp(compact?2:6),0,dp(compact?2:6));
         left.addView(power, circle);
         power.setOnFocusChangeListener((v,f)->v.setAlpha(f?1f:.85f));
         power.setOnClickListener(v -> {
@@ -293,10 +292,17 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         LinearLayout nav=new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);
         left.addView(nav,-1,-2);
+        if(compact){
+            state.setTextSize(16); duration.setTextSize(18); stats.setTextSize(12); selectedLabel.setTextSize(14); message.setTextSize(12);
+            LinearLayout summary=new LinearLayout(this);summary.setGravity(Gravity.CENTER_VERTICAL);summary.setOrientation(LinearLayout.HORIZONTAL);
+            left.removeView(duration);left.removeView(stats);
+            summary.addView(duration,new LinearLayout.LayoutParams(0,-2,1));summary.addView(stats,new LinearLayout.LayoutParams(0,-2,2));
+            left.addView(summary,left.indexOfChild(power)+1,new LinearLayout.LayoutParams(-1,-2));
+        }
         Button locations=button(nav,"Servers",v->{favouritesOnly=false;searchTerm="";right.setVisibility(View.VISIBLE);if(servers!=null)list();});
         Button fav=button(nav,"★ Favourites",v->{favouritesOnly=true;searchTerm="";right.setVisibility(View.VISIBLE);if(servers!=null)list();});
         Button account=button(nav,"Account",v->{right.setVisibility(View.VISIBLE);right.removeAllViews();text(right,"Account",22);text(right,prefs.getString("account","Signed in"),16);button(right,"Sign out",a->signOut());});
-        for(Button b:new Button[]{locations,fav,account}){b.setTextSize(12);b.setPadding(dp(4),dp(8),dp(4),dp(8));nav.updateViewLayout(b,new LinearLayout.LayoutParams(0,-2,1));}
+        for(Button b:new Button[]{locations,fav,account}){b.setTextSize(12);b.setPadding(dp(4),dp(compact?3:8),dp(4),dp(compact?3:8));if(compact){b.setMinHeight(dp(36));b.setMinimumHeight(dp(36));}nav.updateViewLayout(b,new LinearLayout.LayoutParams(0,-2,1));}
         right.setVisibility(View.GONE);
     }
 
