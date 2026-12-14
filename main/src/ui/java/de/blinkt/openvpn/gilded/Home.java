@@ -28,7 +28,9 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
     private LinearLayout left, right;
     private TextView state, stats, message;
     private ScrollView screen;
-    private Button disconnect;
+    private Button disconnect, power;
+    private String selectedId, selectedName;
+    private TextView selectedLabel;
     private PanelClient client;
     private String token, endpoint, device;
     private VpnProfile pending;
@@ -100,7 +102,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         TextView title = text(left,"GILDED WORLD",25);
         title.setTypeface(Typeface.SERIF);
         title.setLetterSpacing(.09f);
-        text(left,"V  P  N     /     1.0",12);
+        text(left,"VPN  ·  A WORLD OF PRIVACY",12);
         state = text(left,VpnStatus.isVPNActive() ? "VPN active" : "Disconnected",18);
         stats = text(left,"",14);
         disconnect = button(left,"Disconnect",v -> startActivity(new Intent(this,DisconnectVPN.class)));
@@ -180,12 +182,9 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         text(right,"Customer sign in",21);
         EditText user = input("Username",InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         EditText pass = input("Password",InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        text(right,"Panel address",14);
-        EditText url = input("HTTPS panel URL",InputType.TYPE_TEXT_VARIATION_URI);
-        url.setText(endpoint);
         button(right,"Sign in",v -> {
             String name = user.getText().toString().trim(), password = pass.getText().toString();
-            String address = url.getText().toString().trim();
+            String address = endpoint;
             if (name.isEmpty() || password.isEmpty()) { message.setText("Enter both credentials"); return; }
             runRequest(() -> {
                 String base = PanelConfig.validate(address);
@@ -232,7 +231,27 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
 
     private void dashboard() {
         frame();
-        button(left,"Refresh servers",v -> refresh());
+        power = new Button(this);
+        power.setAllCaps(false);
+        power.setText("⏻");
+        power.setTextSize(48);
+        power.setTextColor(DARK);
+        power.setContentDescription("Connect or disconnect VPN");
+        GradientDrawable ring = new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xffffe8a9,0xffd4af37,0xff8b641d});
+        ring.setShape(GradientDrawable.OVAL);
+        ring.setStroke(dp(3),0xffffe8a9);
+        power.setBackground(ring);
+        LinearLayout.LayoutParams circle = new LinearLayout.LayoutParams(dp(144),dp(144));
+        circle.setMargins(0,dp(16),0,dp(16));
+        left.addView(power, circle);
+        power.setOnFocusChangeListener((v,f)->v.setAlpha(f?1f:.85f));
+        power.setOnClickListener(v -> {
+            if (VpnStatus.isVPNActive()) startActivity(new Intent(this,DisconnectVPN.class));
+            else if (selectedId!=null) connect(selectedId,selectedName);
+            else message.setText("Choose a VPN location first");
+        });
+        selectedLabel = text(left,"Choose a location",16);
+        button(left,"Refresh locations",v -> refresh());
         button(left,"Sign out",v -> {
             if (VpnStatus.isVPNActive()) { message.setText("Disconnect first"); return; }
             runRequest(() -> {
@@ -252,7 +271,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
     private void refresh() {
         runRequest(() -> {
             JSONArray results = client.servers(token).getJSONArray("servers");
-            return () -> { servers = results; list(); };
+            return () -> { servers = results; selectedId=null; selectedName=null; selectedLabel.setText("Choose a location"); list(); };
         });
     }
 
@@ -268,7 +287,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
                 LinearLayout row = new LinearLayout(this);
                 right.addView(row,-1,-2);
                 Button b = button(row,item.optString("country")+"   ·   "+name+"\n"+item.optString("provider"),
-                        v -> connect(id,name));
+                        v -> { selectedId=id; selectedName=name; selectedLabel.setText(item.optString("country")+" · "+name); message.setText("Location selected. Press the power button to connect."); screen.smoothScrollTo(0,0); power.requestFocus(); });
                 b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
                 row.updateViewLayout(b,new LinearLayout.LayoutParams(0,-2,1));
                 Button star = button(row,favourite?"★":"☆",v -> {
@@ -352,6 +371,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
             String label = res>0 ? getString(res) : code;
             if (level==ConnectionStatus.LEVEL_CONNECTED) label += "  ·  "+prefs.getString("server","");
             state.setText(label);
+            state.setTextColor(level==ConnectionStatus.LEVEL_CONNECTED ? 0xff35d07f : GOLD);
             disconnect.setVisibility(VpnStatus.isVPNActive()?View.VISIBLE:View.GONE);
         });
     }
