@@ -95,12 +95,12 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         });
         LinearLayout layout = column();
         boolean wide = getResources().getConfiguration().screenWidthDp >= 600;
-        layout.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        layout.setOrientation(LinearLayout.VERTICAL);
         layout.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         left = column();
         right = column();
         for (LinearLayout box : new LinearLayout[]{left,right})
-            layout.addView(box,new LinearLayout.LayoutParams(wide ? 0 : -1,-2,wide ? 1 : 0));
+            layout.addView(box,new LinearLayout.LayoutParams(-1,-2));
         scroll.addView(layout);
         setContentView(scroll);
         LinearLayout header = new LinearLayout(this);
@@ -119,7 +119,12 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         ImageView world = new ImageView(this);
         world.setImageResource(R.drawable.gw_globe);
         world.setAlpha(.42f);
-        left.addView(world,dp(116),dp(116));
+        if(token==null)left.addView(world,dp(100),dp(100));
+        else left.setBackground(new android.graphics.drawable.Drawable(){
+            final android.graphics.Paint p=new android.graphics.Paint(3);
+            public void draw(android.graphics.Canvas c){float w=getBounds().width(),h=getBounds().height(),x=w/2,y=h*.47f,r=Math.min(w*.43f,h*.48f);p.setShader(new android.graphics.RadialGradient(x,y,r,new int[]{0xff17120a,0xff30210b,0xffb47b20,0xff08090b},new float[]{0,.78f,.96f,1},android.graphics.Shader.TileMode.CLAMP));c.drawCircle(x,y,r,p);p.setShader(null);p.setColor(0x66d9a43b);p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(1.5f);for(int i=1;i<4;i++){float a=r*i/4;c.drawOval(x-a,y-r,x+a,y+r,p);c.drawOval(x-r,y-a,x+r,y+a,p);}p.setStyle(android.graphics.Paint.Style.FILL);}
+            public void setAlpha(int a){} public void setColorFilter(android.graphics.ColorFilter f){} public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+        });
         state = text(left,VpnStatus.isVPNActive() ? "VPN active" : "Disconnected",18);
         duration = text(left,"00:00:00",22);
         stats = text(left,"",14);
@@ -218,7 +223,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
                     endpoint = base;
                     client = api;
                     token = session;
-                    prefs.edit().putString("url",base).apply();
+                    prefs.edit().putString("url",base).putString("account",name).apply();
                     if (sessionStore!=null) sessionStore.edit().putString("endpoint",base).putString("token",session).apply();
                     dashboard();
                     refresh();
@@ -255,14 +260,14 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         frame();
         power = new Button(this);
         power.setAllCaps(false);
-        power.setText("");
-        power.setTextSize(48);
-        power.setTextColor(DARK);
+        power.setText(VpnStatus.isVPNActive()?"STOP":"CONNECT");
+        power.setTextSize(13);
+        power.setTextColor(GOLD);
         power.setContentDescription("Connect or disconnect VPN");
         power.setPadding(0,0,0,0);
-        GradientDrawable ring = new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xffffe8a9,0xffd4af37,0xff8b641d});
+        GradientDrawable ring = new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff252019,0xff090909,0xff19140c});
         ring.setShape(GradientDrawable.OVAL);
-        ring.setStroke(dp(3),0xffffe8a9);
+        ring.setStroke(dp(4),0xffe8b94e);
         power.setBackground(ring);
         LinearLayout.LayoutParams circle = new LinearLayout.LayoutParams(dp(88),dp(88));
         circle.setMargins(0,dp(6),0,dp(6));
@@ -274,10 +279,22 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
             else message.setText("Choose a VPN location first");
         });
         selectedLabel = text(left,"Choose a location",16);
-        button(left,"All locations",v -> {favouritesOnly=false;searchTerm="";if(servers!=null)list();});
-        button(left,"★ Favourites",v -> {favouritesOnly=true;searchTerm="";if(servers!=null)list();});
-        button(left,"Refresh locations",v -> refresh());
-        button(left,"Sign out",v -> {
+        left.removeView(selectedLabel);
+        left.addView(selectedLabel,left.indexOfChild(state)+1);
+        left.removeView(duration);left.addView(duration,left.indexOfChild(power)+1);
+        left.removeView(stats);left.addView(stats,left.indexOfChild(duration)+1);
+        disconnect.setVisibility(View.GONE);
+        LinearLayout nav=new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        left.addView(nav,-1,-2);
+        Button locations=button(nav,"Servers",v->{favouritesOnly=false;searchTerm="";right.setVisibility(View.VISIBLE);if(servers!=null)list();});
+        Button fav=button(nav,"★ Favourites",v->{favouritesOnly=true;searchTerm="";right.setVisibility(View.VISIBLE);if(servers!=null)list();});
+        Button account=button(nav,"Account",v->{right.setVisibility(View.VISIBLE);right.removeAllViews();text(right,"Account",22);text(right,prefs.getString("account","Signed in"),16);button(right,"Sign out",a->signOut());});
+        for(Button b:new Button[]{locations,fav,account}){b.setTextSize(12);b.setPadding(dp(4),dp(8),dp(4),dp(8));nav.updateViewLayout(b,new LinearLayout.LayoutParams(0,-2,1));}
+        right.setVisibility(View.GONE);
+    }
+
+    private void signOut() {
             if (VpnStatus.isVPNActive()) { message.setText("Disconnect first"); return; }
             runRequest(() -> {
                 try {
@@ -290,7 +307,6 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
                     };
                 }
             });
-        });
     }
 
     private void refresh() {
@@ -317,7 +333,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
                 LinearLayout row = new LinearLayout(this);
                 right.addView(row,-1,-2);
                 Button b = button(row,flag(item.optString("country"))+" "+item.optString("country")+"   ·   "+name+"\n"+item.optString("provider"),
-                        v -> { selectedId=id; selectedName=name; selectedLabel.setText(item.optString("country")+" · "+name); message.setText("Location selected. Press the power button to connect."); screen.smoothScrollTo(0,0); power.requestFocus(); });
+                        v -> { selectedId=id; selectedName=name; selectedLabel.setText(item.optString("country")+" · "+name); message.setText("Location selected. Press the power button to connect."); right.setVisibility(View.GONE); screen.smoothScrollTo(0,0); power.requestFocus(); });
                 b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
                 row.updateViewLayout(b,new LinearLayout.LayoutParams(0,-2,1));
                 Button star = button(row,favourite?"★":"☆",v -> {
@@ -413,7 +429,8 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
             if(level==ConnectionStatus.LEVEL_CONNECTED){if(connectedSince==0)connectedSince=android.os.SystemClock.elapsedRealtime();}else if(!VpnStatus.isVPNActive())connectedSince=0;
             state.setText(label);
             state.setTextColor(level==ConnectionStatus.LEVEL_CONNECTED ? 0xff35d07f : GOLD);
-            disconnect.setVisibility(VpnStatus.isVPNActive()?View.VISIBLE:View.GONE);
+            disconnect.setVisibility(View.GONE);
+            if(power!=null)power.setText(VpnStatus.isVPNActive()?"STOP":"CONNECT");
         });
     }
     @Override public void updateByteCount(long in,long out,long di,long dout) {
