@@ -86,7 +86,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
 
     private void frame() {
         ScrollView scroll = screen = new ScrollView(this);
-        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff292b30,0xff414349,0xff24262a}));
+        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff030305,0xff161109,0xff050506}));
         scroll.setFillViewport(true);
         scroll.setOnApplyWindowInsetsListener((v,i) -> {
             v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),
@@ -94,38 +94,41 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
             return i;
         });
         LinearLayout layout = column();
-        boolean wide = getResources().getConfiguration().screenWidthDp >= 600;
-        layout.setOrientation(LinearLayout.VERTICAL);
+        boolean wide = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+        scroll.setClipToPadding(false);
+        scroll.setSmoothScrollingEnabled(true);
+        layout.setOrientation(wide && token==null ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         layout.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         left = column();
         right = column();
         for (LinearLayout box : new LinearLayout[]{left,right})
-            layout.addView(box,new LinearLayout.LayoutParams(-1,-2));
+            layout.addView(box,wide && token==null ? new LinearLayout.LayoutParams(0,-2,1) : new LinearLayout.LayoutParams(-1,-2));
         scroll.addView(layout);
         setContentView(scroll);
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.gw_globe);
-        header.addView(logo,dp(34),dp(34));
-        TextView title = new TextView(this);
-        title.setText("GILDED WORLD VPN");
-        title.setTextColor(GOLD);
-        title.setTextSize(15);
-        title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
-        title.setPadding(dp(10),0,0,0);
-        int brandId=getResources().getIdentifier("inner_logo","drawable",getPackageName());
-        if(brandId!=0){header.removeAllViews();ImageView brand=new ImageView(this);brand.setImageResource(brandId);brand.setScaleType(ImageView.ScaleType.FIT_CENTER);brand.setContentDescription("Gilded World VPN");header.addView(brand,dp(160),dp(44));}else header.addView(title);
-        left.addView(header,-1,dp(44));
-        ImageView world = new ImageView(this);
-        world.setImageResource(R.drawable.gw_globe);
-        world.setAlpha(.42f);
-        if(token==null)left.addView(world,dp(100),dp(100));
-        else left.setBackground(new android.graphics.drawable.Drawable(){
-            final android.graphics.Paint p=new android.graphics.Paint(3);
-            public void draw(android.graphics.Canvas c){float w=getBounds().width(),h=getBounds().height(),x=w/2,y=h*.47f,r=Math.min(w*.22f,h*.30f);p.setShader(new android.graphics.RadialGradient(x,y,r,new int[]{0xff292b30,0xff39342c,0xff9c783c,0xff292b30},new float[]{0,.78f,.96f,1},android.graphics.Shader.TileMode.CLAMP));c.drawCircle(x,y,r,p);p.setShader(null);p.setColor(0x66d9a43b);p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(1.5f);for(int i=1;i<4;i++){float a=r*i/4;c.drawOval(x-a,y-r,x+a,y+r,p);c.drawOval(x-r,y-a,x+r,y+a,p);}p.setStyle(android.graphics.Paint.Style.FILL);}
-            public void setAlpha(int a){} public void setColorFilter(android.graphics.ColorFilter f){} public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
-        });
+        int backdrop=getResources().getIdentifier("gilded_background","drawable",getPackageName());
+        if(backdrop!=0){
+            FrameLayout root=new FrameLayout(this);
+            ImageView bg=new ImageView(this);
+            bg.setImageResource(backdrop);bg.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            bg.setAlpha(.40f);
+            root.setBackgroundColor(0xff030305);
+            root.addView(bg,new FrameLayout.LayoutParams(-1,-1));
+            scroll.setBackgroundColor(0x44000000);
+            setContentView(root);root.addView(scroll,new FrameLayout.LayoutParams(-1,-1));
+        }
+        if(token==null){
+            ImageView brand=new ImageView(this);
+            brand.setImageDrawable(getApplicationInfo().loadIcon(getPackageManager()));
+            brand.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            left.addView(brand,dp(wide?100:112),dp(wide?100:112));
+        }else{
+            int brandId=getResources().getIdentifier("inner_logo","drawable",getPackageName());
+            if(brandId!=0){ImageView brand=new ImageView(this);brand.setImageResource(brandId);brand.setScaleType(ImageView.ScaleType.FIT_CENTER);left.addView(brand,dp(160),dp(40));}
+            else text(left,"GILDED WORLD VPN",16);
+        }
+        GradientDrawable glass=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xb8221d16,0xc408080a});
+        glass.setCornerRadius(dp(18));glass.setStroke(dp(1),0xff806032);
+        right.setBackground(glass);
         state = text(left,VpnStatus.isVPNActive() ? "VPN active" : "Disconnected",18);
         duration = text(left,"00:00:00",22);
         stats = text(left,"",14);
@@ -165,7 +168,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(12));
         bg.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
-        bg.setColors(focus ? new int[]{0xffffe6a0,0xffb88a39} : new int[]{0xff45474c,0xff222429,0xff303237});
+        bg.setColors(focus ? new int[]{0xffffe9ac,0xffb37a29,0xffe8bd69} : new int[]{0xff3b3020,0xff0c0b0a,0xff21190e});
         bg.setStroke(dp(focus?3:1),focus ? 0xfffff5dc : 0xffb18b49);
         v.setBackground(bg);
         v.setTextColor(focus ? DARK : GOLD);
@@ -176,7 +179,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         style(v,false);
         v.setOnFocusChangeListener((view,focus) -> style(v,focus));
         v.setPadding(dp(14),dp(10),dp(14),dp(10));
-        v.setMinHeight(dp(50));
+        v.setMinHeight(dp(getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE?40:48));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1,-2);
         lp.setMargins(dp(3),dp(5),dp(3),dp(5));
         box.addView(v,lp);
@@ -207,7 +210,8 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         duration.setVisibility(View.GONE);
         state.setVisibility(View.GONE);
         stats.setVisibility(View.GONE);
-        text(right,"Welcome back",28);
+        disconnect.setVisibility(View.GONE);
+        text(right,"Welcome back",22);
         text(right,"Sign in to your private world",14);
         EditText user = input("Username",InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         EditText pass = input("Password",InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -267,7 +271,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         power.setTextColor(GOLD);
         power.setContentDescription("Connect or disconnect VPN");
         power.setPadding(0,0,0,0);
-        GradientDrawable ring = new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff51535a,0xff202226,0xff34363b});
+        GradientDrawable ring = new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff392b17,0xff080809,0xff20170c});
         ring.setShape(GradientDrawable.OVAL);
         ring.setStroke(dp(4),0xffe8b94e);
         power.setBackground(ring);
