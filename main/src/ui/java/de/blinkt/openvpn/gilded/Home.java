@@ -114,7 +114,8 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         title.setTextSize(15);
         title.setTypeface(Typeface.DEFAULT,Typeface.BOLD);
         title.setPadding(dp(10),0,0,0);
-        header.addView(title);
+        int brandId=getResources().getIdentifier("inner_logo","drawable",getPackageName());
+        if(brandId!=0){header.removeAllViews();ImageView brand=new ImageView(this);brand.setImageResource(brandId);brand.setScaleType(ImageView.ScaleType.FIT_CENTER);brand.setContentDescription("Gilded World VPN");header.addView(brand,dp(160),dp(44));}else header.addView(title);
         left.addView(header,-1,dp(44));
         ImageView world = new ImageView(this);
         world.setImageResource(R.drawable.gw_globe);
