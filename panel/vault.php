@@ -1,8 +1,6 @@
 <?php
 function vaultKey(): string {
-    $key = base64_decode(getenv('GILDED_KEY') ?: '', true);
-    if (strlen($key) !== SODIUM_CRYPTO_SECRETBOX_KEYBYTES) throw new DomainException('Configure GILDED_KEY first.');
-    return $key;
+    return storageKey(databasePath());
 }
 function seal(string $value): string {
     $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);

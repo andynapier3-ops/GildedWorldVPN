@@ -12,8 +12,9 @@ session_start();
 if (isset($_SESSION['admin']) && time()-($_SESSION['activity']??0)>1800) { $_SESSION=[]; session_regenerate_id(true); }
 $_SESSION['activity']=time();
 $_SESSION['csrf']??=bin2hex(random_bytes(32));
-$path=getenv('GILDED_DB');
-if (!$path || !is_file($path)) { http_response_code(503); exit('Database not configured'); }
+require_once __DIR__.'/storage.php';
+$path=databasePath();
+if (!$path || !is_file($path)) { header('Location: setup.php'); exit; }
 $db=new PDO('sqlite:'.$path,null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION,PDO::ATTR_DEFAULT_FETCH_MODE=>PDO::FETCH_ASSOC]);
 $db->exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000');
 function q(string $sql,array $args=[]): PDOStatement { global $db; $s=$db->prepare($sql); $s->execute($args); return $s; }

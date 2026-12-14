@@ -2,9 +2,11 @@
 set -eu
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
-export GILDED_DB="$tmp/db" GILDED_SETUP_SECRET=$(openssl rand -hex 24) GILDED_KEY=$(openssl rand -base64 32)
+unset GILDED_DB GILDED_KEY GILDED_SETUP_SECRET
+mkdir "$tmp/public_html"
+cp -r panel "$tmp/public_html/panel"
 echo '<?php $_SERVER["HTTPS"]="on";' >"$tmp/local.php"
-php -d session.save_path="$tmp" -d auto_prepend_file="$tmp/local.php" -S 127.0.0.1:18765 -t panel >"$tmp/log" 2>&1 &
+php -d session.save_path="$tmp" -d auto_prepend_file="$tmp/local.php" -S 127.0.0.1:18765 -t "$tmp/public_html/panel" >"$tmp/log" 2>&1 &
 pid=$!
 trap 'kill "$pid" || true' EXIT
 sleep 1
@@ -14,7 +16,13 @@ request() {
     if [ "$code" != "$2" ]; then echo "$1 expected $2 got $code"; tail "$tmp/log"; exit 1; fi
 }
 csrf() { grep -o 'name="csrf" value="[^"]*' "$tmp/out" |head -1|cut -d'"' -f4; }
-request setup.php 302 -d "username=admin&password=testPassword12&secret=$GILDED_SETUP_SECRET"
+request index.php 302
+request setup.php 403 -d username=admin
+request setup.php 200
+! grep -q 'name="secret"' "$tmp/out"
+request setup.php 302 -d "username=admin&password=testPassword12&csrf=$(csrf)"
+GILDED_DB=$(find "$tmp/.gilded-world" -name panel.sqlite)
+test -s "$GILDED_DB.key"
 request setup.php 404
 request login.php 200
 request login.php 302 -d "csrf=$(csrf)&username=admin&password=testPassword12"

@@ -7,7 +7,8 @@ require_once __DIR__.'/vault.php';
 try {
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') respond(405,['error'=>'POST required']);
 if (empty($_SERVER['HTTPS']) || $_SERVER['HTTPS']==='off') respond(403,['error'=>'HTTPS required']);
-$path=getenv('GILDED_DB');
+require_once __DIR__.'/storage.php';
+$path=databasePath();
 if (!$path || !is_file($path)) respond(503,['error'=>'Panel not configured']);
 $db=new PDO('sqlite:'.$path,null,null,[PDO::ATTR_ERRMODE=>PDO::ERRMODE_EXCEPTION]);
 $db->exec('PRAGMA busy_timeout=5000');
