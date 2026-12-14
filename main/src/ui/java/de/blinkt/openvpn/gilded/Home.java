@@ -99,12 +99,17 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         boolean wide = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE;
         scroll.setClipToPadding(false);
         scroll.setSmoothScrollingEnabled(true);
-        layout.setOrientation(wide && token==null ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+        layout.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         layout.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         left = column();
         right = column();
-        for (LinearLayout box : new LinearLayout[]{left,right})
-            layout.addView(box,wide && token==null ? new LinearLayout.LayoutParams(0,-2,1) : new LinearLayout.LayoutParams(-1,-2));
+        if(wide && token!=null){
+            layout.addView(left,new LinearLayout.LayoutParams(0,-2,  1));
+            ScrollView serverScroll=new ScrollView(this);serverScroll.setFillViewport(true);serverScroll.setNestedScrollingEnabled(true);
+            serverScroll.addView(right,new ScrollView.LayoutParams(-1,-2));
+            layout.addView(serverScroll,new LinearLayout.LayoutParams(0,dp(Math.max(120,getResources().getConfiguration().screenHeightDp-32)),  1));
+        }else for (LinearLayout box : new LinearLayout[]{left,right})
+            layout.addView(box,wide ? new LinearLayout.LayoutParams(0,-2,1) : new LinearLayout.LayoutParams(-1,-2));
         scroll.addView(layout);
         setContentView(scroll);
         int backdrop=getResources().getIdentifier("gilded_background","drawable",getPackageName());
@@ -303,7 +308,8 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         Button fav=button(nav,"★ Favourites",v->{favouritesOnly=true;searchTerm="";right.setVisibility(View.VISIBLE);if(servers!=null)list();});
         Button account=button(nav,"Account",v->{right.setVisibility(View.VISIBLE);right.removeAllViews();text(right,"Account",22);text(right,prefs.getString("account","Signed in"),16);button(right,"Sign out",a->signOut());});
         for(Button b:new Button[]{locations,fav,account}){b.setTextSize(12);b.setPadding(dp(4),dp(compact?3:8),dp(4),dp(compact?3:8));if(compact){b.setMinHeight(dp(36));b.setMinimumHeight(dp(36));}nav.updateViewLayout(b,new LinearLayout.LayoutParams(0,-2,1));}
-        right.setVisibility(View.GONE);
+        right.setVisibility(compact?View.VISIBLE:View.GONE);
+        if(compact)text(right,"Loading VPN locations…",16);
     }
 
     private void signOut() {
@@ -330,7 +336,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
 
     private void list() {
         right.removeAllViews();
-        text(right,favouritesOnly?"Favourite locations":"VPN locations",24);
+        text(right,favouritesOnly?"Favourite locations":"VPN locations",compactDashboard()?18:24);
         EditText search=input("Search country or provider",InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setText(searchTerm);
         button(right,"Search",v->{searchTerm=search.getText().toString().trim().toLowerCase(Locale.ROOT);list();});
@@ -345,7 +351,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
                 LinearLayout row = new LinearLayout(this);
                 right.addView(row,-1,-2);
                 Button b = button(row,flag(item.optString("country"))+" "+item.optString("country")+"   ·   "+name+"\n"+item.optString("provider"),
-                        v -> { selectedId=id; selectedName=name; selectedLabel.setText(item.optString("country")+" · "+name); message.setText("Location selected. Press the power button to connect."); right.setVisibility(View.GONE); screen.smoothScrollTo(0,0); power.requestFocus(); });
+                        v -> { selectedId=id; selectedName=name; selectedLabel.setText(flag(item.optString("country"))+"  "+item.optString("country")+" · "+name); message.setText("Location selected. Press the power button to connect."); if(!compactDashboard()){right.setVisibility(View.GONE); screen.smoothScrollTo(0,0);} power.requestFocus(); });
                 b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
                 row.updateViewLayout(b,new LinearLayout.LayoutParams(0,-2,1));
                 Button star = button(row,favourite?"★":"☆",v -> {
@@ -365,7 +371,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         if(c.equalsIgnoreCase("USA")||c.equalsIgnoreCase("United States"))c="US";
         if(c.length()!=2)for(String iso:Locale.getISOCountries())if(new Locale("",iso).getDisplayCountry(Locale.ENGLISH).equalsIgnoreCase(c)){c=iso;break;}
         c=c.toUpperCase(Locale.ROOT);
-        if(!c.matches("[A-Z]{2}"))return "🌐";
+        if(!Arrays.asList(Locale.getISOCountries()).contains(c))return "🏳";
         return new String(Character.toChars(0x1f1e6+c.charAt(0)-'A'))+new String(Character.toChars(0x1f1e6+c.charAt(1)-'A'));
     }
 
