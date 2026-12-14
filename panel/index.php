@@ -2,8 +2,21 @@
 require __DIR__.'/bootstrap.php';
 require_admin();
 require __DIR__.'/vault.php';
+require __DIR__.'/providers.php';
 date_default_timezone_set('UTC');
 $error='';
+$notice=$_SESSION['notice']??'';
+unset($_SESSION['notice']);
+try { seedProviders(); }
+catch(Throwable $e) { $error='Could not preload servers. Check PHP Sodium, Zip and database access.'; }
+if (isset($_GET['download'])) {
+    $provider=q('SELECT name FROM providers WHERE id=?',[(int)$_GET['download']])->fetchColumn();
+    if (!isset(PACKS[$provider]) || !is_file($file=packPath($provider))) {http_response_code(404);exit;}
+    header('Content-Type: application/zip');
+    header('Content-Disposition: attachment; filename="'.basename($file).'"');
+    readfile($file);
+    exit;
+}
 if($_SERVER['REQUEST_METHOD']==='POST'){
  csrf();
  try{
@@ -23,16 +36,15 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
     $_SESSION=[];
     session_destroy();
     header('Location: login.php');exit;
- case 'provider':
-    $name=trim($_POST['name']);
-    $account=trim($_POST['account']);
-    $password=$_POST['secret'];
-    if (!$name || ($account==='')!==($password==='') || preg_match('/[\r\n\x00]/',$account.$password))
-        throw new DomainException('Enter both provider credentials or leave both blank.');
-    $data=seal(json_encode(['username'=>$account,'password'=>$password],JSON_THROW_ON_ERROR));
-    q('INSERT INTO providers(name,credentials_encrypted) VALUES(?,?) ON CONFLICT(name) DO UPDATE SET credentials_encrypted=excluded.credentials_encrypted',[$name,$data]);
+ case 'provider': saveProvider($id); break;
+ case 'restore':
+    $provider=q('SELECT name FROM providers WHERE id=?',[$id])->fetchColumn();
+    $added=importArchive(packPath($provider),$id,'');
     break;
+ case 'server_save': editServer($id); break;
  case 'provider_toggle':
+    if (!q('SELECT credentials_encrypted FROM providers WHERE id=?',[$id])->fetchColumn())
+        throw new DomainException('Save the provider credentials before enabling it.');
     q('UPDATE providers SET enabled=1-enabled WHERE id=?',[$id]);break;
  case 'edit':
     $user=trim($_POST['username']);
@@ -56,21 +68,33 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
  case 'server_delete':q('DELETE FROM servers WHERE id=?',[$id]);break;
  case 'server_toggle':q('UPDATE servers SET enabled=1-enabled WHERE id=?',[$id]);break;
  case 'import':
- importProfiles($_FILES['config'],(int)$_POST['provider'],trim($_POST['country']),trim($_POST['name']));break;
+ $added=importProfiles($_FILES['config']??[],(int)$_POST['provider'],trim($_POST['country']??''),trim($_POST['name']??''));break;
  default:throw new RuntimeException('Unknown action');
  }
- $db->commit(); header('Location: index.php');exit;
+ $db->commit();
+ $_SESSION['notice']=isset($added)?"Added $added profiles. Existing ZIP entries were kept.":'Changes saved.';
+ $anchor=in_array($action,['provider','provider_toggle','restore','import'])?'providers':(str_starts_with($action,'server_')?'servers':'users');
+ header('Location: index.php#'.$anchor);exit;
  }catch(Throwable $e){
     if ($db->inTransaction()) $db->rollBack();
     $error=$e instanceof DomainException?$e->getMessage():'Save failed. Check for duplicate names or invalid fields.';
  }
 }
 $users=q('SELECT users.*,(SELECT count(*) FROM sessions WHERE user_id=users.id AND expires_at>CAST(strftime("%s","now") AS INTEGER)) AS devices FROM users ORDER BY username')->fetchAll();
-$providers=q('SELECT id,name,enabled FROM providers ORDER BY name')->fetchAll();
-$servers=q('SELECT id,name,country,provider,enabled FROM servers ORDER BY country,name')->fetchAll();
-?><!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gilded World VPN Manager</title><link rel="stylesheet" href="style.css"></head><body>
+$providers=q("SELECT p.*, (SELECT COUNT(*) FROM servers s WHERE s.provider_id=p.id) AS profiles FROM providers p ORDER BY CASE p.name WHEN 'Surfshark' THEN 0 WHEN 'VPNBook' THEN 1 WHEN 'NordVPN' THEN 2 WHEN 'Private Internet Access' THEN 3 ELSE 4 END,p.name")->fetchAll();
+$filter=(int)($_GET['filter']??0);
+$search=trim($_GET['search']??'');
+$page=max(1,(int)($_GET['page']??1));
+$where=' FROM servers WHERE (?=0 OR provider_id=?) AND (name LIKE ? OR country LIKE ? OR provider LIKE ?)';
+$args=[$filter,$filter,"%$search%","%$search%","%$search%"];
+$where=str_replace('?=0','CAST(? AS INTEGER)=0',$where);
+$count=(int)q('SELECT COUNT(*)'.$where,$args)->fetchColumn();
+$servers=q('SELECT *'.$where.' ORDER BY country,name LIMIT 25 OFFSET '.(($page-1)*25),$args)->fetchAll();
+$editing=q('SELECT * FROM servers WHERE id=?',[(int)($_GET['edit']??0)])->fetch();
+$active=q('SELECT count(*) FROM servers s JOIN providers p ON p.id=s.provider_id WHERE s.enabled=1 AND p.enabled=1')->fetchColumn();
+?><!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gilded World VPN Manager</title><link rel="stylesheet" href="style.css?v=3"></head><body>
 <main><h1>GILDED WORLD VPN</h1><p>ADMINISTRATION  /  OVERVIEW</p>
-<nav><a href="#users">Customers</a><a href="#providers">Providers</a><a href="#servers">Servers</a><a href="#admin">Administrator</a><form method="post"><?=csrf_field()?>
+<nav><a href="#providers">VPN providers</a><a href="#servers">Servers</a><a href="#users">Customers</a><a href="#admin">Administrator</a><form method="post"><?=csrf_field()?>
 <button name="action" value="logout">Sign out</button>
 </form></nav>
 <?php if ($error):?><p role="alert"><?=h($error)?></p><?php endif;?>
@@ -78,14 +102,15 @@ $servers=q('SELECT id,name,country,provider,enabled FROM servers ORDER BY countr
 <section>Customers<strong><?=count($users)?></strong></section>
 <section>Device sessions<strong><?=array_sum(array_column($users,'devices'))?></strong></section>
 <section>Enabled providers<strong><?=array_sum(array_column($providers,'enabled'))?></strong></section>
-<section>Enabled servers<strong><?=array_sum(array_column($servers,'enabled'))?></strong></section>
+<section>Enabled servers<strong><?=$active?></strong></section>
 </div>
-<h2 id="users">Customers (<?=count($users)?>)</h2>
+<?php require __DIR__.'/network.php'; ?>
+<h2 id="users"><?php if ($notice && ($_SERVER['REQUEST_METHOD']==='GET')): ?><small><?=h($notice)?></small><?php endif;?> Customers (<?=count($users)?>)</h2>
 <form method="post"><?=csrf_field()?>
 <label>Username<input name="username" required></label>
 <label>Password<input type="password" name="password" minlength="8" required></label>
-<label>Expiry days (0 = unlimited)<input type="number" name="days" value="30" min="0"></label>
-<label>Devices<input type="number" name="devices" value="2" min="1" max="100"></label>
+<label>Expiry days (0 = unlimited)<input type="number" name="days" value="30" min="0" max="3650" required></label>
+<label>Devices<input type="number" name="devices" required value="2" min="1" max="100"></label>
 <button name="action" value="add_user">Create customer</button>
 </form>
 <div class="scroll">
@@ -104,33 +129,6 @@ $servers=q('SELECT id,name,country,provider,enabled FROM servers ORDER BY countr
 <button name="action" value="edit">Save and revoke sessions</button>
 </form></details>
 </td></tr><?php endforeach;?></table></div>
-<h2 id="providers">Providers</h2>
-<p>Use an existing name to replace credentials. Leave both fields blank for certificate-only profiles.</p>
-<form method="post"><?=csrf_field()?>
-<label>Provider name<input name="name" required placeholder="VPNBook"></label>
-<label>Account<input name="account"></label>
-<label>Password<input type="password" name="secret" autocomplete="new-password"></label>
-<button name="action" value="provider">Save provider</button>
-</form>
-<?php foreach($providers as $p):?>
-<form method="post"><?=csrf_field()?><?=h($p['name'])?><input type="hidden" name="id" value="<?=$p['id']?>">
-<button name="action" value="provider_toggle"><?=$p['enabled']?'Disable':'Enable'?></button>
-</form>
-<?php endforeach;?>
-<h2 id="servers">VPN servers (<?=count($servers)?>)</h2>
-<form method="post" enctype="multipart/form-data"><?=csrf_field()?>
-<label>Server name (defaults to filename)<input name="name"></label>
-<label>Country<input name="country" required></label>
-<label>Provider<select name="provider" required><?php foreach($providers as $p):?><option value="<?=$p['id']?>"><?=h($p['name'])?></option><?php endforeach;?></select></label>
-<label>OpenVPN configuration<input type="file" name="config" accept=".ovpn,.zip" required></label>
-<button name="action" value="import">Import OVPN or ZIP</button>
-</form>
-<div class="scroll">
-<table><tr><th>Server</th><th>Country</th><th>Provider</th><th>Status</th><th>Actions</th></tr><?php foreach($servers as $s):?>
-<tr><td><?=h($s['name'])?></td><td><?=h($s['country'])?></td><td><?=h($s['provider'])?></td><td><?=$s['enabled']?'Enabled':'Disabled'?></td><td>
-<form method="post"><?=csrf_field()?><input type="hidden" name="id" value="<?=h($s['id'])?>">
-<button name="action" value="server_toggle"><?=$s["enabled"]?"Disable":"Enable"?></button> <button name="action" value="server_delete">Delete</button>
-</form></td></tr><?php endforeach;?></table></div>
 <h2 id="admin">Administrator</h2>
 <form method="post"><?=csrf_field()?>
 <label>Username<input name="username" required value="<?=h(q('SELECT username FROM admins WHERE id=?',[$_SESSION['admin']])->fetchColumn())?>"></label>

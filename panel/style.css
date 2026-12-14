@@ -21,3 +21,16 @@ th{font-weight:500;color:#c3ae88;font-size:14px}
 tr:hover{background:#191815}
 [role=alert]{border-left:3px solid #edb25c;padding:12px;background:#33261b}
 @media(max-width:560px){main{padding:14px}.metrics{grid-template-columns:1fr 1fr}nav{gap:12px}}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;align-items:start}
+.cards section{margin:0;min-width:0;background:linear-gradient(135deg,#211e18,#101013)}
+.cards h3{font:25px Georgia;margin:0 0 10px}
+.cards form{padding:0;border:0;background:none;gap:8px;margin:12px 0}
+.cards label{margin:3px 0;flex-basis:100%;min-width:0}
+.cards p{font-size:14px;line-height:1.5;color:#ddd3c1}
+input[type=checkbox]{width:auto;min-height:0;accent-color:#edc577}
+label.wide{flex-basis:100%}
+textarea{display:block;margin-top:8px}
+[role=status],small{color:#e3c48a;font:15px system-ui;display:block;margin:12px 0}
+summary:focus,a:focus{outline:2px solid gold}
+#results td{font-size:14px;overflow-wrap:anywhere}
+#results{min-width:780px}

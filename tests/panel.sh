@@ -39,31 +39,36 @@ request login.php 200
 request login.php 302 -d "csrf=$(csrf)&username=admin&password=testPassword12"
 request index.php 200
 key=$(csrf)
+grep -q '284 profiles' "$tmp/out"
 request index.php 403 -d action=logout
 admin() { request index.php 302 -d "csrf=$key&action=$1"; }
 admin 'add_user&username=alice&password=customer1&devices=1'
-admin 'provider&name=Book&account=sample&secret=secret123'
+admin 'provider&name=Book&account=sample&secret=secret123&enabled=1'
+dbvalue() { php -r 'echo (new PDO("sqlite:".$argv[1]))->query($argv[2])->fetchColumn();' "$GILDED_DB" "$1"; }
+book=$(dbvalue "SELECT id FROM providers WHERE name='Book'")
+test "$(dbvalue 'SELECT COUNT(*) FROM servers')" = 802
 printf 'client\nremote test.invalid 443\nauth-user-pass\n' >"$tmp/test.ovpn"
 (cd "$tmp"; zip -q test.zip test.ovpn)
 for ext in ovpn zip;do
-request index.php 302 -F csrf="$key" -F action=import -F name=London -F country=UK -F provider=1 -F config=@"$tmp/test.$ext"
+request index.php 302 -F csrf="$key" -F action=import -F name=London -F country=UK -F provider="$book" -F config=@"$tmp/test.$ext"
 done
 if grep -aqE 'secret123|test.invalid' "$GILDED_DB"; then exit 1; fi
 login() { request api.php?action=login "$1" -d "{\"username\":\"alice\",\"password\":\"customer1\",\"device_id\":\"0123456789abcdef$2\"}"; }
 login 200 a
 token=$(cut -d'"' -f4 "$tmp/out")
 login 409 b
-api() { request "api.php?action=$1" "$2" -H "Authorization: Bearer $token" -d '{"server_id":1}'; }
+server=$(dbvalue "SELECT id FROM servers WHERE name='London'")
+api() { request "api.php?action=$1" "$2" -H "Authorization: Bearer $token" -d "{\"server_id\":$server}"; }
 api servers 200
 grep -q 'London.*test' "$tmp/out"
 api profile 200
 grep -q secret123 "$tmp/out"
 if [ -n "${VPNBOOK_ZIP:-}" ]; then
-    request index.php 302 -F csrf="$key" -F action=import -F name= -F country=International -F provider=1 -F config=@"$VPNBOOK_ZIP"
+    request index.php 302 -F csrf="$key" -F action=import -F name= -F country=International -F provider="$book" -F config=@"$VPNBOOK_ZIP"
     api servers 200
     [ "$(grep -o 'International' "$tmp/out" |wc -l)" -eq 40 ]
 fi
-admin 'provider_toggle&id=1'
+admin "provider_toggle&id=$book"
 api profile 404
 api heartbeat 200
 admin 'revoke&id=1'
