@@ -82,7 +82,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setPadding(dp(14),dp(compactDashboard()?2:8),dp(14),dp(compactDashboard()?2:8));
+        box.setPadding(dp(compactDashboard()?10:14),dp(compactDashboard()?2:8),dp(compactDashboard()?10:14),dp(compactDashboard()?2:8));
         return box;
     }
 
@@ -104,10 +104,10 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         left = column();
         right = column();
         if(wide && token!=null){
-            layout.addView(left,new LinearLayout.LayoutParams(0,-2,  1));
+            layout.addView(left,new LinearLayout.LayoutParams(0,-2,  3));
             ScrollView serverScroll=new ScrollView(this);serverScroll.setFillViewport(true);serverScroll.setNestedScrollingEnabled(true);
             serverScroll.addView(right,new ScrollView.LayoutParams(-1,-2));
-            layout.addView(serverScroll,new LinearLayout.LayoutParams(0,dp(Math.max(120,getResources().getConfiguration().screenHeightDp-32)),  1));
+            layout.addView(serverScroll,new LinearLayout.LayoutParams(0,dp(Math.max(120,getResources().getConfiguration().screenHeightDp-32)),  2));
         }else for (LinearLayout box : new LinearLayout[]{left,right})
             layout.addView(box,wide ? new LinearLayout.LayoutParams(0,-2,1) : new LinearLayout.LayoutParams(-1,-2));
         scroll.addView(layout);
@@ -181,10 +181,12 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
     private void field(LinearLayout box, TextView v) {
         style(v,false);
         v.setOnFocusChangeListener((view,focus) -> style(v,focus));
-        v.setPadding(dp(14),dp(10),dp(14),dp(10));
-        v.setMinHeight(dp(getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE?40:48));
+        boolean compact=compactDashboard();
+        v.setPadding(dp(compact?8:14),dp(compact?5:10),dp(compact?8:14),dp(compact?5:10));
+        if(compact){v.setTextSize(12);v.setMinimumHeight(dp(32));}
+        v.setMinHeight(dp(getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE?(compact?32:40):48));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1,-2);
-        lp.setMargins(dp(3),dp(5),dp(3),dp(5));
+        lp.setMargins(dp(3),dp(compact?2:5),dp(3),dp(compact?2:5));
         box.addView(v,lp);
     }
 
@@ -336,7 +338,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
 
     private void list() {
         right.removeAllViews();
-        text(right,favouritesOnly?"Favourite locations":"VPN locations",compactDashboard()?18:24);
+        text(right,favouritesOnly?"Favourite locations":"VPN locations",compactDashboard()?15:24);
         EditText search=input("Search country or provider",InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setText(searchTerm);
         button(right,"Search",v->{searchTerm=search.getText().toString().trim().toLowerCase(Locale.ROOT);list();});
@@ -353,14 +355,15 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
                 Button b = button(row,flag(item.optString("country"))+" "+item.optString("country")+"   ·   "+name+"\n"+item.optString("provider"),
                         v -> { selectedId=id; selectedName=name; selectedLabel.setText(flag(item.optString("country"))+"  "+item.optString("country")+" · "+name); message.setText("Location selected. Press the power button to connect."); if(!compactDashboard()){right.setVisibility(View.GONE); screen.smoothScrollTo(0,0);} power.requestFocus(); });
                 b.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+                if(compactDashboard()){b.setTextSize(12);b.setMaxLines(3);b.setEllipsize(android.text.TextUtils.TruncateAt.END);}
                 row.updateViewLayout(b,new LinearLayout.LayoutParams(0,-2,1));
                 Button star = button(row,favourite?"★":"☆",v -> {
                     prefs.edit().putBoolean(key,!favourite).apply();
                     list();
                 });
                 star.setContentDescription((favourite?"Unfavourite ":"Favourite ")+name);
-                row.updateViewLayout(star,new LinearLayout.LayoutParams(dp(58),-2));
-                row.setPadding(0,dp(4),0,dp(4));
+                row.updateViewLayout(star,new LinearLayout.LayoutParams(dp(compactDashboard()?40:58),-2));
+                row.setPadding(0,dp(compactDashboard()?1:4),0,dp(compactDashboard()?1:4));
             }
         }
     }
