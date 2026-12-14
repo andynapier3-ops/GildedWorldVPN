@@ -86,7 +86,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
 
     private void frame() {
         ScrollView scroll = screen = new ScrollView(this);
-        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff08090b,0xff17191e,0xff08090b}));
+        scroll.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff292b30,0xff414349,0xff24262a}));
         scroll.setFillViewport(true);
         scroll.setOnApplyWindowInsetsListener((v,i) -> {
             v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),
@@ -122,7 +122,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         if(token==null)left.addView(world,dp(100),dp(100));
         else left.setBackground(new android.graphics.drawable.Drawable(){
             final android.graphics.Paint p=new android.graphics.Paint(3);
-            public void draw(android.graphics.Canvas c){float w=getBounds().width(),h=getBounds().height(),x=w/2,y=h*.47f,r=Math.min(w*.43f,h*.48f);p.setShader(new android.graphics.RadialGradient(x,y,r,new int[]{0xff17120a,0xff30210b,0xffb47b20,0xff08090b},new float[]{0,.78f,.96f,1},android.graphics.Shader.TileMode.CLAMP));c.drawCircle(x,y,r,p);p.setShader(null);p.setColor(0x66d9a43b);p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(1.5f);for(int i=1;i<4;i++){float a=r*i/4;c.drawOval(x-a,y-r,x+a,y+r,p);c.drawOval(x-r,y-a,x+r,y+a,p);}p.setStyle(android.graphics.Paint.Style.FILL);}
+            public void draw(android.graphics.Canvas c){float w=getBounds().width(),h=getBounds().height(),x=w/2,y=h*.47f,r=Math.min(w*.22f,h*.30f);p.setShader(new android.graphics.RadialGradient(x,y,r,new int[]{0xff292b30,0xff39342c,0xff9c783c,0xff292b30},new float[]{0,.78f,.96f,1},android.graphics.Shader.TileMode.CLAMP));c.drawCircle(x,y,r,p);p.setShader(null);p.setColor(0x66d9a43b);p.setStyle(android.graphics.Paint.Style.STROKE);p.setStrokeWidth(1.5f);for(int i=1;i<4;i++){float a=r*i/4;c.drawOval(x-a,y-r,x+a,y+r,p);c.drawOval(x-r,y-a,x+r,y+a,p);}p.setStyle(android.graphics.Paint.Style.FILL);}
             public void setAlpha(int a){} public void setColorFilter(android.graphics.ColorFilter f){} public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
         });
         state = text(left,VpnStatus.isVPNActive() ? "VPN active" : "Disconnected",18);
@@ -163,8 +163,9 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
     private void style(TextView v, boolean focus) {
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(dp(12));
-        bg.setColor(focus ? GOLD : 0xff1d1b17);
-        bg.setStroke(dp(focus?3:1),focus ? 0xfffff5dc : 0xff786039);
+        bg.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
+        bg.setColors(focus ? new int[]{0xffffe6a0,0xffb88a39} : new int[]{0xff45474c,0xff222429,0xff303237});
+        bg.setStroke(dp(focus?3:1),focus ? 0xfffff5dc : 0xffb18b49);
         v.setBackground(bg);
         v.setTextColor(focus ? DARK : GOLD);
         v.setHintTextColor(focus ? 0xff4a3c2c : 0xffc3b79d);
@@ -265,7 +266,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         power.setTextColor(GOLD);
         power.setContentDescription("Connect or disconnect VPN");
         power.setPadding(0,0,0,0);
-        GradientDrawable ring = new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff252019,0xff090909,0xff19140c});
+        GradientDrawable ring = new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff51535a,0xff202226,0xff34363b});
         ring.setShape(GradientDrawable.OVAL);
         ring.setStroke(dp(4),0xffe8b94e);
         power.setBackground(ring);
