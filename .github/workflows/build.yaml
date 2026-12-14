@@ -40,7 +40,7 @@ jobs:
             cp "$src/tv_banner.png" "$res/drawable-nodpi/gilded_tv_banner.png"
             sed -i 's|@mipmap/banner_tv|@drawable/gilded_tv_banner|g' main/src/ui/AndroidManifest.xml
           fi
-      - run: ./gradlew :main:assembleUiOvpn2Debug :main:testUiOvpn2DebugUnitTest
+      - run: ./gradlew :main:assembleUiOvpn2Debug :main:testUiOvpn2DebugUnitTest --stacktrace --no-parallel --max-workers=2
       - name: Include corresponding GPL source
         run: git ls-files --recurse-submodules -z | tar --null -czf source.tar.gz -T -
       - uses: actions/upload-artifact@v4
