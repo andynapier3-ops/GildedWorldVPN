@@ -21,6 +21,22 @@ jobs:
           cache: gradle
       - uses: android-actions/setup-android@v4
       - run: sudo apt-get update && sudo apt-get install -y swig
+      - name: Apply premium branding when supplied
+        run: |
+          src=branding
+          res=main/src/main/res
+          mkdir -p "$res/drawable-nodpi"
+          if [ -f "$src/ic_launcher.png" ]; then
+            cp "$src/ic_launcher.png" "$res/drawable-nodpi/gilded_launcher.png"
+            sed -i 's|@drawable/gw_globe|@drawable/gilded_launcher|g' main/src/main/AndroidManifest.xml
+          fi
+          if [ -f "$src/inner_logo.png" ]; then
+            cp "$src/inner_logo.png" "$res/drawable-nodpi/inner_logo.png"
+          fi
+          if [ -f "$src/tv_banner.png" ]; then
+            cp "$src/tv_banner.png" "$res/drawable-nodpi/gilded_tv_banner.png"
+            sed -i 's|@mipmap/banner_tv|@drawable/gilded_tv_banner|g' main/src/ui/AndroidManifest.xml
+          fi
       - run: ./gradlew :main:assembleUiOvpn2Debug :main:testUiOvpn2DebugUnitTest
       - name: Include corresponding GPL source
         run: git ls-files --recurse-submodules -z | tar --null -czf source.tar.gz -T -
