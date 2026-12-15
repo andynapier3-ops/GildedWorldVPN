@@ -113,6 +113,21 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
             layout.addView(serverScroll,new LinearLayout.LayoutParams(0,dp(Math.max(120,getResources().getConfiguration().screenHeightDp-32)),  2));
         }else for (LinearLayout box : new LinearLayout[]{left,right})
             layout.addView(box,wide ? new LinearLayout.LayoutParams(0,-2,1) : new LinearLayout.LayoutParams(-1,-2));
+        // Centre only TV controls vertically; keep the server pane anchored at the top.
+        android.app.UiModeManager uiMode=(android.app.UiModeManager)getSystemService(Context.UI_MODE_SERVICE);
+        boolean television=getPackageManager().hasSystemFeature("android.software.leanback")
+                || getPackageManager().hasSystemFeature("android.hardware.type.television")
+                || (uiMode!=null && uiMode.getCurrentModeType()==android.content.res.Configuration.UI_MODE_TYPE_TELEVISION);
+        if(wide && television){
+            LinearLayout.LayoutParams leftParams=(LinearLayout.LayoutParams)left.getLayoutParams();
+            leftParams.gravity=Gravity.CENTER_VERTICAL;
+            left.setLayoutParams(leftParams);
+            if(token==null){
+                LinearLayout.LayoutParams rightParams=(LinearLayout.LayoutParams)right.getLayoutParams();
+                rightParams.gravity=Gravity.CENTER_VERTICAL;
+                right.setLayoutParams(rightParams);
+            }
+        }
         scroll.addView(layout);
         setContentView(scroll);
         int backdrop=getResources().getIdentifier("gilded_background","drawable",getPackageName());
