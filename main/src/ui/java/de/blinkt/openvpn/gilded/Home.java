@@ -38,6 +38,8 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
     private boolean busy;
     private boolean favouritesOnly=false;
     private String searchTerm="";
+    private int serverPage=0;
+    private long lastRefresh=0;
     private long connectedSince=0;
     private TextView duration;
     private final android.os.Handler clock=new android.os.Handler(android.os.Looper.getMainLooper());
@@ -306,12 +308,22 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
             summary.addView(duration,new LinearLayout.LayoutParams(0,-2,1));summary.addView(stats,new LinearLayout.LayoutParams(0,-2,2));
             left.addView(summary,left.indexOfChild(power)+1,new LinearLayout.LayoutParams(-1,-2));
         }
-        Button locations=button(nav,"Servers",v->{favouritesOnly=false;searchTerm="";right.setVisibility(View.VISIBLE);if(servers!=null)list();});
-        Button fav=button(nav,"★ Favourites",v->{favouritesOnly=true;searchTerm="";right.setVisibility(View.VISIBLE);if(servers!=null)list();});
-        Button account=button(nav,"Account",v->{right.setVisibility(View.VISIBLE);right.removeAllViews();text(right,"Account",22);text(right,prefs.getString("account","Signed in"),16);button(right,"Sign out",a->signOut());});
+        Button locations=button(nav,"Servers",v->{favouritesOnly=false;searchTerm="";serverPage=0;right.setVisibility(View.VISIBLE);if(servers!=null)list();});
+        Button fav=button(nav,"★ Favourites",v->{favouritesOnly=true;searchTerm="";serverPage=0;right.setVisibility(View.VISIBLE);if(servers!=null)list();});
+        Button account=button(nav,"Settings",v->settings());
         for(Button b:new Button[]{locations,fav,account}){b.setTextSize(12);b.setPadding(dp(4),dp(compact?3:8),dp(4),dp(compact?3:8));if(compact){b.setMinHeight(dp(36));b.setMinimumHeight(dp(36));}nav.updateViewLayout(b,new LinearLayout.LayoutParams(0,-2,1));}
         right.setVisibility(compact?View.VISIBLE:View.GONE);
         if(compact)text(right,"Loading VPN locations…",16);
+    }
+
+    private void settings(){
+        right.setVisibility(View.VISIBLE);right.removeAllViews();text(right,"Settings",22);
+        text(right,"Account: "+prefs.getString("account","Signed in"),14);
+        button(right,"Refresh VPN servers",v->refresh());
+        button(right,"Android VPN settings",v->{try{startActivity(new Intent(android.provider.Settings.ACTION_VPN_SETTINGS));}catch(Exception e){message.setText("VPN settings unavailable on this device");}});
+        button(right,"Back to servers",v->{if(servers==null)refresh();else list();});
+        button(right,"Sign out",v->signOut());
+        if(!compactDashboard())screen.post(()->screen.smoothScrollTo(0,right.getTop()));
     }
 
     private void signOut() {
@@ -332,17 +344,20 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
     private void refresh() {
         runRequest(() -> {
             JSONArray results = client.servers(token).getJSONArray("servers");
-            return () -> { servers = results; selectedId=null; selectedName=null; selectedLabel.setText("Choose a location"); list(); };
+            return () -> { servers = results; lastRefresh=System.currentTimeMillis(); serverPage=0; boolean found=false; for(int i=0;i<servers.length();i++){JSONObject item=servers.optJSONObject(i);if(item!=null && item.optString("id").equals(selectedId)){found=true;selectedName=item.optString("name");selectedLabel.setText(flag(item.optString("country"))+"  "+item.optString("country")+" · "+selectedName);break;}} if(!found && !VpnStatus.isVPNActive()){selectedId=null;selectedName=null;selectedLabel.setText("Choose a location");} right.setVisibility(View.VISIBLE);list();message.setText("Server list refreshed"); };
         });
     }
 
     private void list() {
         right.removeAllViews();
         text(right,favouritesOnly?"Favourite locations":"VPN locations",compactDashboard()?15:24);
+        button(right,"↻ Refresh servers",v->refresh());
+        if(lastRefresh>0)text(right,"Updated "+android.text.format.DateFormat.getTimeFormat(this).format(new java.util.Date(lastRefresh)),12);
         EditText search=input("Search country or provider",InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setText(searchTerm);
-        button(right,"Search",v->{searchTerm=search.getText().toString().trim().toLowerCase(Locale.ROOT);list();});
+        button(right,"Search",v->{searchTerm=search.getText().toString().trim().toLowerCase(Locale.ROOT);serverPage=0;list();});
         if(servers.length()==0)text(right,"No servers available",16);
+        int matched=0;
         for (boolean favourite : new boolean[]{true,false}) {
             for (int i=0; i<servers.length(); i++) {
                 JSONObject item = servers.optJSONObject(i);
@@ -350,6 +365,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
                 String key = "star:"+endpoint+"/"+id+"/"+name;
                 if (prefs.getBoolean(key,false)!=favourite || (favouritesOnly && !favourite)) continue;
                 if (!(item.optString("country")+" "+name+" "+item.optString("provider")).toLowerCase(Locale.ROOT).contains(searchTerm)) continue;
+                int position=matched++; if(position<serverPage*30 || position>=serverPage*30+30)continue;
                 LinearLayout row = new LinearLayout(this);
                 right.addView(row,-1,-2);
                 Button b = button(row,flag(item.optString("country"))+" "+item.optString("country")+"   ·   "+name+"\n"+item.optString("provider"),
@@ -366,6 +382,10 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
                 row.setPadding(0,dp(compactDashboard()?1:4),0,dp(compactDashboard()?1:4));
             }
         }
+        if(matched==0)text(right,"No matching locations",14);
+        if(serverPage>0)button(right,"Previous page",v->{serverPage--;list();});
+        if(matched>(serverPage+1)*30)button(right,"Next page",v->{serverPage++;list();});
+        if(matched>0)text(right,"Page "+(serverPage+1)+" of "+((matched+29)/30),12);
     }
 
     private String flag(String country) {
