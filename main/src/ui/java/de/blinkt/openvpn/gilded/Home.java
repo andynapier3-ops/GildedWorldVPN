@@ -39,6 +39,8 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
     private boolean favouritesOnly=false;
     private String searchTerm="";
     private int serverPage=0;
+    private String countryFilter="",providerFilter="";
+    private boolean recentOnly=false;
     private boolean tvLandscape(){android.app.UiModeManager m=(android.app.UiModeManager)getSystemService(Context.UI_MODE_SERVICE);return getResources().getConfiguration().orientation==android.content.res.Configuration.ORIENTATION_LANDSCAPE && (getPackageManager().hasSystemFeature("android.software.leanback")||getPackageManager().hasSystemFeature("android.hardware.type.television")||(m!=null&&m.getCurrentModeType()==android.content.res.Configuration.UI_MODE_TYPE_TELEVISION));}
     private int pageSize(){return tvLandscape()?7:30;}
     private long lastRefresh=0;
@@ -290,6 +292,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
     private void dashboard() {
         frame();
         boolean compact=compactDashboard();
+        if(tvLandscape()){GradientDrawable panel=new GradientDrawable();panel.setColor(0xa008080a);panel.setCornerRadius(dp(18));panel.setStroke(dp(1),0xff806032);left.setBackground(panel);left.setPadding(dp(12),dp(14),dp(12),dp(14));}
         power = new Button(this);
         power.setAllCaps(false);
         power.setText(VpnStatus.isVPNActive()?"STOP":"CONNECT");
@@ -309,6 +312,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         power.setOnClickListener(v -> {
             if (VpnStatus.isVPNActive()) startActivity(new Intent(this,DisconnectVPN.class));
             else if (selectedId!=null) connect(selectedId,selectedName);
+            else if(servers!=null && selectLast())connect(selectedId,selectedName);
             else message.setText("Choose a VPN location first");
         });
         selectedLabel = text(left,"Choose a location",16);
@@ -327,7 +331,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
             summary.addView(duration,new LinearLayout.LayoutParams(0,-2,1));summary.addView(stats,new LinearLayout.LayoutParams(0,-2,2));
             left.addView(summary,left.indexOfChild(power)+1,new LinearLayout.LayoutParams(-1,-2));
         }
-        Button locations=button(nav,"Servers",v->{favouritesOnly=false;searchTerm="";serverPage=0;right.setVisibility(View.VISIBLE);if(servers!=null)list();});
+        Button locations=button(nav,"Servers",v->{favouritesOnly=false;recentOnly=false;countryFilter="";providerFilter="";searchTerm="";serverPage=0;right.setVisibility(View.VISIBLE);if(servers!=null)list();});
         Button fav=button(nav,"★ Favourites",v->{favouritesOnly=true;searchTerm="";serverPage=0;right.setVisibility(View.VISIBLE);if(servers!=null)list();});
         Button account=button(nav,"Settings",v->settings());
         for(Button b:new Button[]{locations,fav,account}){b.setTextSize(12);b.setPadding(dp(4),dp(compact?3:8),dp(4),dp(compact?3:8));if(compact){b.setMinHeight(dp(36));b.setMinimumHeight(dp(36));}nav.updateViewLayout(b,new LinearLayout.LayoutParams(0,-2,1));}
@@ -335,6 +339,8 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         if(compact)text(right,"Loading VPN locations…",16);
     }
 
+    private boolean selectLast(){String last=prefs.getString("lastServerId","");if(servers!=null)for(int i=0;i<servers.length();i++){JSONObject item=servers.optJSONObject(i);if(item!=null&&last.equals(item.optString("id"))){selectedId=last;selectedName=item.optString("name");selectedLabel.setText(flag(item.optString("country"))+" "+selectedName);return true;}}return false;}
+    private void chooseFilter(boolean country){TreeSet<String> values=new TreeSet<>();if(servers!=null)for(int i=0;i<servers.length();i++){JSONObject item=servers.optJSONObject(i);if(item!=null&&!item.optString(country?"country":"provider").isEmpty())values.add(item.optString(country?"country":"provider"));}ArrayList<String> options=new ArrayList<>();options.add("All");options.addAll(values);new android.app.AlertDialog.Builder(this).setTitle(country?"Country":"Provider").setItems(options.toArray(new String[0]),(d,i)->{if(country)countryFilter=i==0?"":options.get(i);else providerFilter=i==0?"":options.get(i);serverPage=0;list();}).show();}
     private void settings(){
         right.setVisibility(View.VISIBLE);right.removeAllViews();text(right,"Settings",22);
         text(right,"Account: "+prefs.getString("account","Signed in"),14);
@@ -393,6 +399,8 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         EditText search=input("Search country or provider",InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setText(searchTerm);
         button(right,"Search",v->{searchTerm=search.getText().toString().trim().toLowerCase(Locale.ROOT);serverPage=0;list();});
+        LinearLayout filters=new LinearLayout(this);right.addView(filters,-1,-2);Button countries=button(filters,countryFilter.isEmpty()?"Country":countryFilter,v->chooseFilter(true));Button providers=button(filters,providerFilter.isEmpty()?"Provider":providerFilter,v->chooseFilter(false));for(Button b:new Button[]{countries,providers})filters.updateViewLayout(b,new LinearLayout.LayoutParams(0,-2,1));
+        button(right,recentOnly?"Show all servers":"Recent connections",v->{recentOnly=!recentOnly;serverPage=0;list();});
         if(servers.length()==0)text(right,"No servers available",16);
         LinearLayout entries=right;
         if(tvLandscape()){ScrollView inner=new ScrollView(this);inner.setFillViewport(false);inner.setNestedScrollingEnabled(true);GradientDrawable border=new GradientDrawable();border.setColor(0xb008080a);border.setCornerRadius(dp(12));border.setStroke(dp(1),0xffb18b49);inner.setBackground(border);entries=new LinearLayout(this);entries.setOrientation(LinearLayout.VERTICAL);entries.setPadding(dp(3),dp(3),dp(3),dp(3));inner.addView(entries,new ScrollView.LayoutParams(-1,-2));right.addView(inner,new LinearLayout.LayoutParams(-1,dp(Math.max(100,Math.min(290,getResources().getConfiguration().screenHeightDp-200)))));}
@@ -401,11 +409,14 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
             for (int i=0; i<servers.length(); i++) {
                 JSONObject item = servers.optJSONObject(i);
                 String id = item.optString("id"), name = item.optString("name");
+                if(!countryFilter.isEmpty()&&!countryFilter.equals(item.optString("country")))continue;
+                if(!providerFilter.isEmpty()&&!providerFilter.equals(item.optString("provider")))continue;
+                if(recentOnly&&!prefs.getStringSet("recentServers",Collections.emptySet()).contains(id))continue;
                 String key = "star:"+endpoint+"/"+id+"/"+name;
                 if (prefs.getBoolean(key,false)!=favourite || (favouritesOnly && !favourite)) continue;
                 if (!(item.optString("country")+" "+name+" "+item.optString("provider")).toLowerCase(Locale.ROOT).contains(searchTerm)) continue;
                 String protocol=prefs.getString("protocol","All");String descriptor=(item.optString("protocol")+" "+name).toLowerCase(Locale.ROOT);if(!protocol.equals("All")&&!descriptor.contains(protocol.toLowerCase(Locale.ROOT)))continue;
-                int position=matched++; if(position<serverPage*pageSize() || position>=serverPage*30+30)continue;
+                int position=matched++; if(position<serverPage*pageSize() || position>=(serverPage+1)*pageSize())continue;
                 LinearLayout row = new LinearLayout(this);
                 entries.addView(row,-1,-2);
                 Button b = button(row,flag(item.optString("country"))+" "+item.optString("country")+"   ·   "+name+"\n"+item.optString("provider"),
@@ -511,15 +522,15 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         runOnUiThread(() -> {
             String label = res>0 ? getString(res) : code;
             if (level==ConnectionStatus.LEVEL_CONNECTED) label += "  ·  "+prefs.getString("server","");
-            if(level==ConnectionStatus.LEVEL_CONNECTED){if(connectedSince==0)connectedSince=android.os.SystemClock.elapsedRealtime();}else if(!VpnStatus.isVPNActive())connectedSince=0;
+            if(level==ConnectionStatus.LEVEL_CONNECTED){if(connectedSince==0){connectedSince=android.os.SystemClock.elapsedRealtime();String last=prefs.getString("lastServerId","");if(!last.isEmpty()){Set<String> recent=new HashSet<>(prefs.getStringSet("recentServers",Collections.emptySet()));recent.add(last);prefs.edit().putStringSet("recentServers",recent).apply();}}}else if(!VpnStatus.isVPNActive())connectedSince=0;
             state.setText(label);
-            state.setTextColor(level==ConnectionStatus.LEVEL_CONNECTED ? 0xff35d07f : GOLD);
+            state.setTextColor(level==ConnectionStatus.LEVEL_CONNECTED ? 0xff35d07f : (VpnStatus.isVPNActive()?GOLD:0xffff7777));
             disconnect.setVisibility(View.GONE);
             if(power!=null)power.setText(VpnStatus.isVPNActive()?"STOP":"CONNECT");
         });
     }
     @Override public void updateByteCount(long in,long out,long di,long dout) {
         runOnUiThread(() -> stats.setText(String.format(Locale.getDefault(),
-                "↓ %.2f MiB     ↑ %.2f MiB",in/1048576d,out/1048576d)));
+                "↓ %.2f MiB  ↑ %.2f MiB\n↓ %.1f KiB/s  ↑ %.1f KiB/s",in/1048576d,out/1048576d,di/2048d,dout/2048d)));
     }
 }
