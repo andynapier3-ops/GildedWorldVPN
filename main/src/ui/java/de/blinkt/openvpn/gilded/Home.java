@@ -40,6 +40,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
     private String searchTerm="";
     private int serverPage=0;
     private long lastRefresh=0;
+    private boolean startupConnect=true;
     private long connectedSince=0;
     private TextView duration;
     private final android.os.Handler clock=new android.os.Handler(android.os.Looper.getMainLooper());
@@ -321,9 +322,27 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         text(right,"Account: "+prefs.getString("account","Signed in"),14);
         button(right,"Refresh VPN servers",v->refresh());
         button(right,"Android VPN settings",v->{try{startActivity(new Intent(android.provider.Settings.ACTION_VPN_SETTINGS));}catch(Exception e){message.setText("VPN settings unavailable on this device");}});
+        CheckBox auto=new CheckBox(this);auto.setText("Auto-connect last server on launch");auto.setTextColor(GOLD);auto.setChecked(prefs.getBoolean("autoConnect",false));right.addView(auto);auto.setOnCheckedChangeListener((v,c)->prefs.edit().putBoolean("autoConnect",c).apply());
+        CheckBox retry=new CheckBox(this);retry.setText("Unlimited connection retries");retry.setTextColor(GOLD);retry.setChecked(prefs.getBoolean("retry",true));right.addView(retry);retry.setOnCheckedChangeListener((v,c)->prefs.edit().putBoolean("retry",c).apply());
+        button(right,"Preferred protocol: "+prefs.getString("protocol","All"),v->new android.app.AlertDialog.Builder(this).setTitle("Preferred protocol").setItems(new String[]{"All","TCP","UDP"},(d,i)->{prefs.edit().putString("protocol",new String[]{"All","TCP","UDP"}[i]).apply();serverPage=0;settings();}).show());
+        button(right,"Kill switch / Always-on VPN",v->{new android.app.AlertDialog.Builder(this).setTitle("Android VPN protection").setMessage("Where supported, select this VPN in Android settings, enable Always-on VPN and Block connections without VPN. Availability depends on your device.").setPositiveButton("Open settings",(d,i)->{try{startActivity(new Intent(android.provider.Settings.ACTION_VPN_SETTINGS));}catch(Exception e){message.setText("VPN settings unavailable");}}).setNegativeButton("Cancel",null).show();});
+        button(right,"Split tunnelling",v->splitApps());
+        button(right,"Connection diagnostics",v->new android.app.AlertDialog.Builder(this).setTitle("Connection diagnostics").setMessage(state.getText()+"\n"+stats.getText()+"\nServers loaded: "+(servers==null?0:servers.length())+"\nLast refresh: "+(lastRefresh==0?"Never":new java.util.Date(lastRefresh).toString())).setPositiveButton("Close",null).show());
+        button(right,"App information",v->{String version="Unknown";try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){}new android.app.AlertDialog.Builder(this).setTitle("Gilded World VPN").setMessage("Version "+version+"\nOpenVPN for Android · GPLv2").setPositiveButton("Close",null).show();});
         button(right,"Back to servers",v->{if(servers==null)refresh();else list();});
         button(right,"Sign out",v->signOut());
         if(!compactDashboard())screen.post(()->screen.smoothScrollTo(0,right.getTop()));
+    }
+
+    private void splitApps(){
+        Intent launcher=new Intent(Intent.ACTION_MAIN);launcher.addCategory(Intent.CATEGORY_LAUNCHER);
+        java.util.List<android.content.pm.ResolveInfo> apps=getPackageManager().queryIntentActivities(launcher,0);
+        java.util.LinkedHashMap<String,String> choices=new java.util.LinkedHashMap<>();
+        for(android.content.pm.ResolveInfo app:apps){String pkg=app.activityInfo.packageName;if(!pkg.equals(getPackageName()))choices.put(pkg,app.loadLabel(getPackageManager()).toString());}
+        String[] packages=choices.keySet().toArray(new String[0]);String[] labels=choices.values().toArray(new String[0]);
+        Set<String> excluded=new HashSet<>(prefs.getStringSet("excludedApps",Collections.emptySet()));boolean[] checked=new boolean[packages.length];
+        for(int i=0;i<packages.length;i++)checked[i]=excluded.contains(packages[i]);
+        new android.app.AlertDialog.Builder(this).setTitle("Exclude apps from VPN (next connection)").setMultiChoiceItems(labels,checked,(d,i,c)->{if(c)excluded.add(packages[i]);else excluded.remove(packages[i]);}).setPositiveButton("Save",(d,i)->prefs.edit().putStringSet("excludedApps",excluded).apply()).setNegativeButton("Cancel",null).show();
     }
 
     private void signOut() {
@@ -344,7 +363,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
     private void refresh() {
         runRequest(() -> {
             JSONArray results = client.servers(token).getJSONArray("servers");
-            return () -> { servers = results; lastRefresh=System.currentTimeMillis(); serverPage=0; boolean found=false; for(int i=0;i<servers.length();i++){JSONObject item=servers.optJSONObject(i);if(item!=null && item.optString("id").equals(selectedId)){found=true;selectedName=item.optString("name");selectedLabel.setText(flag(item.optString("country"))+"  "+item.optString("country")+" · "+selectedName);break;}} if(!found && !VpnStatus.isVPNActive()){selectedId=null;selectedName=null;selectedLabel.setText("Choose a location");} right.setVisibility(View.VISIBLE);list();message.setText("Server list refreshed"); };
+            return () -> { servers = results; lastRefresh=System.currentTimeMillis(); serverPage=0; boolean found=false; for(int i=0;i<servers.length();i++){JSONObject item=servers.optJSONObject(i);if(item!=null && item.optString("id").equals(selectedId)){found=true;selectedName=item.optString("name");selectedLabel.setText(flag(item.optString("country"))+"  "+item.optString("country")+" · "+selectedName);break;}} if(!found && !VpnStatus.isVPNActive()){selectedId=null;selectedName=null;selectedLabel.setText("Choose a location");} right.setVisibility(View.VISIBLE);list();message.setText("Server list refreshed"); if(startupConnect){startupConnect=false;if(prefs.getBoolean("autoConnect",false)&&!VpnStatus.isVPNActive()){String last=prefs.getString("lastServerId","");for(int i=0;i<servers.length();i++){JSONObject item=servers.optJSONObject(i);if(item!=null&&last.equals(item.optString("id"))){selectedId=last;selectedName=item.optString("name");selectedLabel.setText(flag(item.optString("country"))+" "+selectedName);connect(selectedId,selectedName);break;}}}} };
         });
     }
 
@@ -365,6 +384,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
                 String key = "star:"+endpoint+"/"+id+"/"+name;
                 if (prefs.getBoolean(key,false)!=favourite || (favouritesOnly && !favourite)) continue;
                 if (!(item.optString("country")+" "+name+" "+item.optString("provider")).toLowerCase(Locale.ROOT).contains(searchTerm)) continue;
+                String protocol=prefs.getString("protocol","All");String descriptor=(item.optString("protocol")+" "+name).toLowerCase(Locale.ROOT);if(!protocol.equals("All")&&!descriptor.contains(protocol.toLowerCase(Locale.ROOT)))continue;
                 int position=matched++; if(position<serverPage*30 || position>=serverPage*30+30)continue;
                 LinearLayout row = new LinearLayout(this);
                 right.addView(row,-1,-2);
@@ -409,7 +429,9 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
             profile.mName = name;
             profile.panelToken = token;
             profile.panelEndpoint = endpoint;
-            profile.mConnectRetryMax = "-1";
+            profile.mConnectRetryMax = prefs.getBoolean("retry",true)?"-1":"3";
+            profile.mAllowedAppsVpnAreDisallowed=true;
+            profile.mAllowedAppsVpn=new HashSet<>(prefs.getStringSet("excludedApps",Collections.emptySet()));
             profile.mConnectRetryMaxTime = "60";
             JSONObject auth = response.optJSONObject("credentials");
             if (auth!=null && !auth.optString("username").isEmpty()) {
@@ -434,7 +456,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
 
     private void launch() {
         if (pending==null) { message.setText("Select the server again"); return; }
-        prefs.edit().putString("server",pending.mName).apply();
+        prefs.edit().putString("server",pending.mName).putString("lastServerId",selectedId).apply();
         try {
             ProfileManager.getInstance(this);
             ProfileManager.setTemporaryProfile(this,pending);
@@ -448,7 +470,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
         if (request==42 && result==RESULT_OK) launch();
-        else { pending=null; message.setText("VPN permission required"); }
+        else if(request==42) { pending=null; message.setText("VPN permission required"); }
     }
 
     @Override public void onStart() {
