@@ -46,9 +46,13 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
     private long lastRefresh=0;
     private boolean startupConnect=true;
     private long connectedSince=0;
-    private TextView duration;
+    private TextView duration, expiryLabel, ipLabel;
+    private long expiry=-1, lastAccountCheck=0;
+    private boolean connecting=false;
+    private String lastState="Unknown";
+    private final Runnable accountTick=new Runnable(){public void run(){if(token!=null&&!busy&&client!=null){String current=token;PanelClient api=client;worker.execute(()->{try{JSONObject info=api.heartbeat(current);runOnUiThread(()->{if(current.equals(token))showExpiry(info);});}catch(PanelClient.Denied denied){runOnUiThread(()->{if(current.equals(token)){login();message.setText("Account access expired or revoked");}});}catch(Exception ignored){}});}clock.postDelayed(this,60000);}};
     private final android.os.Handler clock=new android.os.Handler(android.os.Looper.getMainLooper());
-    private final Runnable tick=new Runnable(){public void run(){if(duration!=null){long t=connectedSince==0?0:(android.os.SystemClock.elapsedRealtime()-connectedSince)/1000;duration.setText(String.format(Locale.US,"%02d:%02d:%02d",t/3600,(t/60)%60,t%60));}clock.postDelayed(this,1000);}};
+    private final Runnable tick=new Runnable(){public void run(){if(power!=null&&connecting&&token!=null)power.setAlpha((float)(0.75+0.25*Math.sin(android.os.SystemClock.elapsedRealtime()/180.0)));else if(power!=null)power.setAlpha(1f);if(duration!=null){long t=connectedSince==0?0:(android.os.SystemClock.elapsedRealtime()-connectedSince)/1000;duration.setText(String.format(Locale.US,"%02d:%02d:%02d",t/3600,(t/60)%60,t%60));}clock.postDelayed(this,1000);}};
 
     private boolean compactDashboard() { return token != null && getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE; }
 
@@ -57,6 +61,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
     @Override public void onCreate(Bundle saved) {
         super.onCreate(saved);
         clock.post(tick);
+        clock.postDelayed(accountTick,60000);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         prefs = getSharedPreferences("gw", MODE_PRIVATE);
         device = prefs.getString("device",UUID.randomUUID().toString());
@@ -315,6 +320,8 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
             else if(servers!=null && selectLast())connect(selectedId,selectedName);
             else message.setText("Choose a VPN location first");
         });
+        expiryLabel=text(left,"Checking subscription…",12);
+        ipLabel=text(left,"Public IP: check in Settings",12);
         selectedLabel = text(left,"Choose a location",16);
         left.removeView(selectedLabel);
         left.addView(selectedLabel,left.indexOfChild(state)+1);
@@ -341,9 +348,13 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
 
     private boolean selectLast(){String last=prefs.getString("lastServerId","");if(servers!=null)for(int i=0;i<servers.length();i++){JSONObject item=servers.optJSONObject(i);if(item!=null&&last.equals(item.optString("id"))){selectedId=last;selectedName=item.optString("name");selectedLabel.setText(flag(item.optString("country"))+" "+selectedName);return true;}}return false;}
     private void chooseFilter(boolean country){TreeSet<String> values=new TreeSet<>();if(servers!=null)for(int i=0;i<servers.length();i++){JSONObject item=servers.optJSONObject(i);if(item!=null&&!item.optString(country?"country":"provider").isEmpty())values.add(item.optString(country?"country":"provider"));}ArrayList<String> options=new ArrayList<>();options.add("All");options.addAll(values);new android.app.AlertDialog.Builder(this).setTitle(country?"Country":"Provider").setItems(options.toArray(new String[0]),(d,i)->{if(country)countryFilter=i==0?"":options.get(i);else providerFilter=i==0?"":options.get(i);serverPage=0;list();}).show();}
+    private void showExpiry(JSONObject info){expiry=info.isNull("expires_at")?0:info.optLong("expires_at",-1);lastAccountCheck=System.currentTimeMillis();if(expiryLabel!=null){long days=Math.max(0,(expiry-System.currentTimeMillis()/1000+86399)/86400);expiryLabel.setText(expiry<0?"Subscription unknown":expiry==0?"Subscription: no expiry":"Expires "+android.text.format.DateFormat.getDateFormat(this).format(new java.util.Date(expiry*1000))+" · "+days+" days left");expiryLabel.setTextColor(expiry>0&&days<=7?0xffffb34d:GOLD);if(expiry>0&&days<=7){String key="expiryWarning:"+prefs.getString("account","")+":"+expiry+":"+(days<=1?"urgent":"week");if(!prefs.getBoolean(key,false)){prefs.edit().putBoolean(key,true).apply();new android.app.AlertDialog.Builder(this).setTitle("Subscription expiry").setMessage("Your VPN subscription expires in "+days+" day(s). Contact your provider to renew.").setPositiveButton("OK",null).show();}}}}
+    private void checkPublicIp(){new android.app.AlertDialog.Builder(this).setTitle("Check public IP").setMessage("This sends a request to api.ipify.org, which will see your current public IP.").setNegativeButton("Cancel",null).setPositiveButton("Check",(d,i)->runRequest(()->{javax.net.ssl.HttpsURLConnection c=(javax.net.ssl.HttpsURLConnection)new java.net.URL("https://api.ipify.org?format=json").openConnection();c.setConnectTimeout(5000);c.setReadTimeout(5000);c.setInstanceFollowRedirects(false);try(java.io.BufferedReader reader=new java.io.BufferedReader(new java.io.InputStreamReader(c.getInputStream()))){String ip=new JSONObject(reader.readLine()).getString("ip");return ()->{ipLabel.setText("Public IP: "+ip);new android.app.AlertDialog.Builder(this).setTitle("Public IP").setMessage(ip).setPositiveButton("OK",null).show();};}finally{c.disconnect();}})).show();}
     private void settings(){
         right.setVisibility(View.VISIBLE);right.removeAllViews();text(right,"Settings",22);
         text(right,"Account: "+prefs.getString("account","Signed in"),14);
+        if(expiryLabel!=null)text(right,expiryLabel.getText().toString(),14);
+        button(right,"Check public IP",v->checkPublicIp());
         button(right,"Refresh VPN servers",v->refresh());
         button(right,"Android VPN settings",v->{try{startActivity(new Intent(android.provider.Settings.ACTION_VPN_SETTINGS));}catch(Exception e){message.setText("VPN settings unavailable on this device");}});
         CheckBox auto=new CheckBox(this);auto.setText("Auto-connect last server on launch");auto.setTextColor(GOLD);auto.setChecked(prefs.getBoolean("autoConnect",false));right.addView(auto);auto.setOnCheckedChangeListener((v,c)->prefs.edit().putBoolean("autoConnect",c).apply());
@@ -351,7 +362,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         button(right,"Preferred protocol: "+prefs.getString("protocol","All"),v->new android.app.AlertDialog.Builder(this).setTitle("Preferred protocol").setItems(new String[]{"All","TCP","UDP"},(d,i)->{prefs.edit().putString("protocol",new String[]{"All","TCP","UDP"}[i]).apply();serverPage=0;settings();}).show());
         button(right,"Kill switch / Always-on VPN",v->{new android.app.AlertDialog.Builder(this).setTitle("Android VPN protection").setMessage("Where supported, select this VPN in Android settings, enable Always-on VPN and Block connections without VPN. Availability depends on your device.").setPositiveButton("Open settings",(d,i)->{try{startActivity(new Intent(android.provider.Settings.ACTION_VPN_SETTINGS));}catch(Exception e){message.setText("VPN settings unavailable");}}).setNegativeButton("Cancel",null).show();});
         button(right,"Split tunnelling",v->splitApps());
-        button(right,"Connection diagnostics",v->new android.app.AlertDialog.Builder(this).setTitle("Connection diagnostics").setMessage(state.getText()+"\n"+stats.getText()+"\nServers loaded: "+(servers==null?0:servers.length())+"\nLast refresh: "+(lastRefresh==0?"Never":new java.util.Date(lastRefresh).toString())).setPositiveButton("Close",null).show());
+        button(right,"Connection diagnostics",v->new android.app.AlertDialog.Builder(this).setTitle("Connection diagnostics").setMessage(state.getText()+"\n"+stats.getText()+"\nLast state: "+lastState+"\nAccount checked: "+(lastAccountCheck==0?"Never":new java.util.Date(lastAccountCheck).toString())+"\nServers loaded: "+(servers==null?0:servers.length())+"\nLast refresh: "+(lastRefresh==0?"Never":new java.util.Date(lastRefresh).toString())).setPositiveButton("Close",null).show());
         button(right,"App information",v->{String version="Unknown";try{version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){}new android.app.AlertDialog.Builder(this).setTitle("Gilded World VPN").setMessage("Version "+version+"\nOpenVPN for Android · GPLv2").setPositiveButton("Close",null).show();});
         button(right,"Back to servers",v->{if(servers==null)refresh();else list();});
         button(right,"Sign out",v->signOut());
@@ -386,8 +397,9 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
 
     private void refresh() {
         runRequest(() -> {
+            JSONObject account=client.heartbeat(token);
             JSONArray results = client.servers(token).getJSONArray("servers");
-            return () -> { servers = results; lastRefresh=System.currentTimeMillis(); serverPage=0; boolean found=false; for(int i=0;i<servers.length();i++){JSONObject item=servers.optJSONObject(i);if(item!=null && item.optString("id").equals(selectedId)){found=true;selectedName=item.optString("name");selectedLabel.setText(flag(item.optString("country"))+"  "+item.optString("country")+" · "+selectedName);break;}} if(!found && !VpnStatus.isVPNActive()){selectedId=null;selectedName=null;selectedLabel.setText("Choose a location");} right.setVisibility(View.VISIBLE);list();message.setText("Server list refreshed"); if(startupConnect){startupConnect=false;if(prefs.getBoolean("autoConnect",false)&&!VpnStatus.isVPNActive()){String last=prefs.getString("lastServerId","");for(int i=0;i<servers.length();i++){JSONObject item=servers.optJSONObject(i);if(item!=null&&last.equals(item.optString("id"))){selectedId=last;selectedName=item.optString("name");selectedLabel.setText(flag(item.optString("country"))+" "+selectedName);connect(selectedId,selectedName);break;}}}} };
+            return () -> { showExpiry(account); servers = results; lastRefresh=System.currentTimeMillis(); serverPage=0; boolean found=false; for(int i=0;i<servers.length();i++){JSONObject item=servers.optJSONObject(i);if(item!=null && item.optString("id").equals(selectedId)){found=true;selectedName=item.optString("name");selectedLabel.setText(flag(item.optString("country"))+"  "+item.optString("country")+" · "+selectedName);break;}} if(!found && !VpnStatus.isVPNActive()){selectedId=null;selectedName=null;selectedLabel.setText("Choose a location");} right.setVisibility(View.VISIBLE);list();message.setText("Server list refreshed"); if(startupConnect){startupConnect=false;if(prefs.getBoolean("autoConnect",false)&&!VpnStatus.isVPNActive()){String last=prefs.getString("lastServerId","");for(int i=0;i<servers.length();i++){JSONObject item=servers.optJSONObject(i);if(item!=null&&last.equals(item.optString("id"))){selectedId=last;selectedName=item.optString("name");selectedLabel.setText(flag(item.optString("country"))+" "+selectedName);connect(selectedId,selectedName);break;}}}} };
         });
     }
 
@@ -500,6 +512,7 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         pending = null;
     }
 
+    @Override public void onBackPressed(){if(token!=null&&VpnStatus.isVPNActive()){new android.app.AlertDialog.Builder(this).setTitle("VPN is active").setMessage("Leave the app with VPN running?").setPositiveButton("Leave",(d,i)->finish()).setNegativeButton("Stay",null).show();}else super.onBackPressed();}
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
         if (request==42 && result==RESULT_OK) launch();
@@ -516,10 +529,12 @@ public final class Home extends Activity implements VpnStatus.StateListener, Vpn
         VpnStatus.removeByteCountListener(this);
         super.onStop();
     }
-    @Override public void onDestroy() { clock.removeCallbacks(tick); worker.shutdownNow(); super.onDestroy(); }
+    @Override public void onDestroy() { clock.removeCallbacks(tick); clock.removeCallbacks(accountTick); worker.shutdownNow(); super.onDestroy(); }
     @Override public void setConnectedVPN(String uuid) {}
     @Override public void updateState(String code,String log,int res,ConnectionStatus level,Intent intent) {
         runOnUiThread(() -> {
+            lastState=code; connecting=level==ConnectionStatus.LEVEL_START||level==ConnectionStatus.LEVEL_CONNECTING_SERVER_REPLIED||level==ConnectionStatus.LEVEL_CONNECTING_NO_SERVER_REPLY_YET;
+            if(ipLabel!=null && level!=ConnectionStatus.LEVEL_CONNECTED)ipLabel.setText("Public IP: check in Settings");
             String label = res>0 ? getString(res) : code;
             if (level==ConnectionStatus.LEVEL_CONNECTED) label += "  ·  "+prefs.getString("server","");
             if(level==ConnectionStatus.LEVEL_CONNECTED){if(connectedSince==0){connectedSince=android.os.SystemClock.elapsedRealtime();String last=prefs.getString("lastServerId","");if(!last.isEmpty()){Set<String> recent=new HashSet<>(prefs.getStringSet("recentServers",Collections.emptySet()));recent.add(last);prefs.edit().putStringSet("recentServers",recent).apply();}}}else if(!VpnStatus.isVPNActive())connectedSince=0;
